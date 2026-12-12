@@ -72,7 +72,8 @@ def _fields(chunk: KnowledgeChunk, extra: TableKeywords) -> tuple[set[str], set[
 
 
 def keyword_scores(question: str, chunks: list[KnowledgeChunk], extra: TableKeywords | None = None) -> list[float]:
-    """One score per chunk in [0, 1]: the best-matching chunk gets 1, no shared words gets 0."""
+    """One score per chunk in [0, 1]: 0 = no shared words; 1 = the best note, if it matches at least as well as
+    one table-name hit on a word only that note has."""
     wanted = terms(question)
     if not chunks or not wanted:
         return [0.0] * len(chunks)
@@ -88,5 +89,8 @@ def keyword_scores(question: str, chunks: list[KnowledgeChunk], extra: TableKeyw
                 df = sum(term in t or term in c or term in b for t, c, b in fields)
                 score += weight * math.log(1 + (n - df + 0.5) / (df + 0.5))
         raw.append(score)
-    top = max(raw)
-    return [round(s / top, 4) if top > 0 else 0.0 for s in raw]
+    # Scale so one table-name hit on a word only that note has scores 1. Dividing by the best note alone would
+    # turn a weak match (a common word in the text) into a full boost when nothing matches well.
+    reference = TABLE_WEIGHT * math.log(1 + (n - 0.5) / 1.5)
+    scale = max(max(raw), reference)
+    return [round(s / scale, 4) if scale > 0 else 0.0 for s in raw]

@@ -43,10 +43,12 @@ class Settings(BaseSettings):
     # RAG is a core product feature and is ALWAYS on (no enable flag). The embedding endpoint and key
     # default to the LLM's when unset.
     rag_top_k: int = 4
-    # Cosine-similarity cut for table notes (0 to 1). 0 = off. The best match is always kept.
+    # Score cut for table notes (0 to 1): the score is cosine similarity plus the keyword boost. 0 = off.
+    # The best match is always kept.
     rag_min_similarity: float = 0.0
     # Keyword boost (0 to 1): adds this weight x keyword match to each note's similarity before ranking. 0 = off.
-    rag_keyword_weight: float = 0.0
+    # 0.2 measured best on the healthcare eval (benchmarks/results/retrieval-latest.md).
+    rag_keyword_weight: float = 0.2
     # Other words people use for each table; a match counts like the table's own name. Missing file = none.
     rag_keywords_path: Path = PROJECT_ROOT / "data" / "healthcare_table_keywords.json"
     embedding_model: str = "gemini-embedding-001"

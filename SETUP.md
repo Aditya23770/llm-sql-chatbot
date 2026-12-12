@@ -115,10 +115,17 @@ right answer. Recall@k is the share of those tables found in the top k results; 
 the top k results that are needed. A one-table question can score at most 1/k on precision.
 
 Tuning the search: `RAG_TOP_K` (default 4) sets how many table notes go into the prompt, and
-`RAG_MIN_SIMILARITY` (default 0, off) drops notes whose cosine similarity to the question is below it; the best
-match is always kept. The retrieval report prints each table's score and the highest threshold that still keeps
-every needed table, so pick a value at or below that. A missed table breaks the SQL, while an extra one only
-costs prompt tokens, so favour recall.
+`RAG_MIN_SIMILARITY` (default 0, off) drops notes whose score is below it; the best match is always kept. The
+score is cosine similarity plus the keyword boost: `RAG_KEYWORD_WEIGHT` (default 0.2) times how well the
+question's words match the table's name, its alternative words, its columns and its text. Rare words count more
+than words most tables share. It only re-ranks; it never removes a table. Alternative words for each table live
+in `data/healthcare_table_keywords.json` (`RAG_KEYWORDS_PATH`); edit them freely, no index rebuild needed.
+The retrieval report prints each table's score, the highest cut that still keeps every needed table, and a sweep
+of boost weights, so pick values from it. A missed table breaks the SQL, while an extra one only costs prompt
+tokens, so favour recall.
+
+Conversation memory: `SLIDING_WINDOW_SIZE` (default 2) is how many earlier question and answer turns the assistant
+sees in a conversation.
 
 If your previews are behind Vercel's sign-in wall, run the evals against a local server
 (`--url http://localhost:8000`) with `EVAL_REFERENCE_ENABLED=true` in your local `.env`.

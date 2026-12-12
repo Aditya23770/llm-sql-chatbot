@@ -177,4 +177,5 @@ def test_sliding_window_size_setting():
     from app.core.config import Settings
 
     assert Settings().memory_window_turns == 2
+    assert Settings().rag_keyword_weight == 0.2
     assert Settings(SLIDING_WINDOW_SIZE=4).memory_window_turns == 4
