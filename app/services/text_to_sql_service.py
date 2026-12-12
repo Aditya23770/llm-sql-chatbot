@@ -1,15 +1,22 @@
-"""The one use case of this app: answer a natural-language question with SQL and its results."""
+"""The one use case of this app: answer a natural-language question with SQL and its results.
+
+Two model calls: the gate (normalize, safety check, scope check) and the answer (one SQL query or a
+plain-text reply). Cached answers skip both. Both calls return JSON validated by Pydantic contracts.
+"""
 
 import hashlib
 import logging
 import time
 
 from app.core.exceptions import InvalidQuestionError
-from app.domain.entities import QueryResult, RuntimeConfig
+from app.domain.contracts import AnswerResponse
+from app.domain.entities import Completion, QueryResult, RuntimeConfig
 from app.domain.ports import Cache, ConfigRepository, KnowledgeBase, LLMClient, QueryExecutor, SchemaRepository
-from app.services.prompt_builder import PromptBuilder
-from app.services.reply_parser import extract_reply, extract_suggestions
-from app.services.sql_guard import SQLGuard
+from app.services.guardrails.input_guard import InputGuard
+from app.services.guardrails.sql_guard import SQLGuard
+from app.services.parsing.json_output import ModelOutputError, parse_model_json
+from app.services.parsing.reply_parser import extract_reply, extract_suggestions
+from app.services.prompting.prompt_builder import PromptBuilder
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +48,7 @@ class TextToSQLService:
         self._cache_namespace = cache_namespace
         self._knowledge_base = knowledge_base
         self._knowledge_top_k = knowledge_top_k
+        self._guard = InputGuard(llm, self._prompt_builder)
 
     async def answer(self, question: str) -> QueryResult:
         started = time.perf_counter()
@@ -54,30 +62,47 @@ class TextToSQLService:
             return QueryResult(question=question, cached=True, extra=_timing(started), **cached)
 
         schema = await self._schema_repository.get_schema()
-        knowledge = (await self._knowledge_base.search(question, self._knowledge_top_k)
+        usage: dict = {"prompt_version": config.prompt.version}
+        asked, cacheable = question, True
+
+        if config.gate.enabled:  # call 1: normalize, safety check, scope check
+            gate_started = time.perf_counter()
+            decision, gate = await self._guard.check(question, config, schema)
+            usage |= {"gate_ms": round(_ms(gate_started)), "gate_input_tokens": gate.input_tokens,
+                      "gate_output_tokens": gate.output_tokens, "guard": InputGuard.summary(decision)}
+            if not decision.allowed:  # blocked: answer kindly, never reach call 2 or the database
+                return QueryResult(question=question, sql="", columns=[], rows=[], truncated=False,
+                                   model=gate.model, reply=InputGuard.refusal_message(decision),
+                                   suggestions=list(decision.suggestions),
+                                   extra={**_timing(started), **usage})
+            asked = decision.question_for_answer(question)
+            note = InputGuard.partial_note(decision)
+            if note:
+                usage["scope_note"] = note
+                cacheable = False
+
+        knowledge = (await self._knowledge_base.search(asked, self._knowledge_top_k)
                      if self._knowledge_base is not None else [])
+        if self._knowledge_base is not None:
+            usage["knowledge_chunks"] = len(knowledge)
         system_prompt = self._prompt_builder.build_system_prompt(config.prompt, schema, knowledge)
 
-        llm_started = time.perf_counter()
-        completion = await self._llm.complete(system_prompt, question, config.generation)
+        llm_started = time.perf_counter()  # call 2: the answer
+        completion = await self._llm.complete(system_prompt, asked, config.generation)
         llm_ms = _ms(llm_started)
-        usage = {
-            "llm_ms": round(llm_ms),
-            "input_tokens": completion.input_tokens,
-            "output_tokens": completion.output_tokens,
-            "prompt_version": config.prompt.version,
-        }
+        usage |= {"llm_ms": round(llm_ms), "input_tokens": completion.input_tokens,
+                  "output_tokens": completion.output_tokens}
 
-        suggestions = extract_suggestions(completion.text)
-        reply = extract_reply(completion.text)
+        sql_text, reply, suggestions = _read_answer(completion)
         if reply is not None:  # a conversational answer: nothing to run against the database
             logger.info("question=%r reply model=%s llm_ms=%.0f", question, completion.model, llm_ms)
             payload = {"sql": "", "columns": [], "rows": [], "truncated": False, "model": completion.model,
                        "reply": reply, "suggestions": suggestions}
-            await self._cache.set(key, payload)
+            if cacheable:
+                await self._cache.set(key, payload)
             return QueryResult(question=question, extra={**_timing(started), **usage}, **payload)
 
-        sql = SQLGuard(max_rows=config.max_result_rows).sanitize(completion.text)
+        sql = SQLGuard(max_rows=config.max_result_rows).sanitize(sql_text)
         logger.info("question=%r sql=%r model=%s llm_ms=%.0f", question, sql, completion.model, llm_ms)
 
         db_started = time.perf_counter()
@@ -93,7 +118,7 @@ class TextToSQLService:
             "suggestions": suggestions,
         }
         notice = _refusal_notice(columns, rows)
-        if notice is None:  # never cache a refusal: the next phrasing may be answerable
+        if notice is None and cacheable:  # never cache a refusal: the next phrasing may be answerable
             await self._cache.set(key, payload)
         extra = {**_timing(started), **usage, "db_ms": round(db_ms)}
         if notice:
@@ -113,6 +138,16 @@ class TextToSQLService:
         # The prompt version is part of the key, so editing the prompt in Redis invalidates old answers.
         raw = f"{self._cache_namespace}:{config.prompt.version}:{question.lower()}"
         return "sqlchat:answer:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _read_answer(completion: Completion) -> tuple[str, str | None, list[str]]:
+    """(sql text, reply, suggestions) from the AnswerResponse JSON; older tag-style output still works."""
+    try:
+        answer = parse_model_json(completion.text, AnswerResponse)
+    except ModelOutputError as exc:
+        logger.info("answer is not contract JSON (%s); reading tags instead", exc)
+        return completion.text, extract_reply(completion.text), extract_suggestions(completion.text)
+    return answer.sql or "", answer.reply, list(answer.suggestions)
 
 
 def _refusal_notice(columns: list[str], rows: list[dict]) -> str | None:

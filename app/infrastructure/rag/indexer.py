@@ -7,7 +7,7 @@ truth the deterministic rule engine uses. Project prose (overview, architecture,
 and persona are deliberately NOT indexed: persona is a prompt skill, and retrieval exists to feed the
 model the exact columns a question touches.
 
-Run on demand only, from POST /api/admin/rag/rebuild or `python -m scripts.build_rag_index`.
+Run on demand only, locally: `python -m scripts.build_rag_index`.
 The table is rebuilt in one transaction after every embedding succeeded, so a failed run leaves
 the previous index in place.
 """
@@ -20,8 +20,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import PROJECT_ROOT
+<<<<<<< HEAD
 from app.domain.contracts import ColumnRule, SchemaRules
 from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
+=======
+from app.infrastructure.rag.embedder import Embedder, to_pgvector
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
 
 KB_DIR = PROJECT_ROOT / "docs" / "knowledge_base"
 DEFAULT_RULES_PATH = PROJECT_ROOT / "data" / "healthcare_schema_rules.json"
@@ -81,7 +85,7 @@ def collect_schema_chunks(rules: SchemaRules) -> list[Chunk]:
     return chunks
 
 
-async def embed_chunks(embedder: OpenAICompatibleEmbedder, chunks: list[Chunk]) -> list[list[float]]:
+async def embed_chunks(embedder: Embedder, chunks: list[Chunk]) -> list[list[float]]:
     vectors: list[list[float]] = []
     for start in range(0, len(chunks), BATCH_SIZE):
         batch = chunks[start:start + BATCH_SIZE]
@@ -89,8 +93,12 @@ async def embed_chunks(embedder: OpenAICompatibleEmbedder, chunks: list[Chunk]) 
     return vectors
 
 
+<<<<<<< HEAD
 async def build_index(engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, *,
                       chunks: list[Chunk] | None = None, rules_path: Path | None = None) -> IndexReport:
+=======
+async def build_index(engine: AsyncEngine, embedder: Embedder, kb_dir: Path = KB_DIR) -> IndexReport:
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
     started = time.perf_counter()
     if chunks is None:
         rules = SchemaRules.from_file(rules_path or DEFAULT_RULES_PATH)

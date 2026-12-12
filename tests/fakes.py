@@ -1,11 +1,12 @@
 """In-memory test doubles for every port."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from app.core.config import PROJECT_ROOT
-from app.domain.entities import Column, Completion, DatabaseSchema, GenerationOptions, Table
-from app.domain.ports import LLMClient, QueryExecutor, SchemaRepository
+from app.domain.entities import Column, Completion, DatabaseSchema, GenerationOptions, RuntimeConfig, Table
+from app.domain.ports import ConfigRepository, LLMClient, QueryExecutor, SchemaRepository
 from app.infrastructure.config.repositories import FileConfigRepository
 
 DEMO_SCHEMA = DatabaseSchema((
@@ -14,13 +15,17 @@ DEMO_SCHEMA = DatabaseSchema((
 
 
 class FakeLLM(LLMClient):
-    def __init__(self, reply: str) -> None:
-        self.reply = reply
+    """Returns `reply` for every call, or each item of a list in turn (gate first, then answer)."""
+
+    def __init__(self, reply: str | list[str]) -> None:
+        self.replies = list(reply) if isinstance(reply, list) else None
+        self.reply = reply if isinstance(reply, str) else ""
         self.calls: list[tuple[str, str, GenerationOptions]] = []
 
     async def complete(self, system_prompt: str, user_message: str, options: GenerationOptions) -> Completion:
         self.calls.append((system_prompt, user_message, options))
-        return Completion(text=self.reply, model="fake-model", input_tokens=10, output_tokens=5)
+        text = self.replies.pop(0) if self.replies is not None else self.reply
+        return Completion(text=text, model="fake-model", input_tokens=10, output_tokens=5)
 
 
 class FakeSchema(SchemaRepository):
@@ -39,5 +44,18 @@ class FakeExecutor(QueryExecutor):
         return self.columns, self.rows[:max_rows]
 
 
-def default_config() -> FileConfigRepository:
-    return FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.json")
+class _GateSwitch(ConfigRepository):
+    def __init__(self, inner: ConfigRepository, gate: bool) -> None:
+        self._inner, self._gate = inner, gate
+
+    def __getattr__(self, name: str):  # load_raw and friends come from the wrapped repository
+        return getattr(self._inner, name)
+
+    async def get_runtime_config(self) -> RuntimeConfig:
+        config = await self._inner.get_runtime_config()
+        return replace(config, gate=replace(config.gate, enabled=self._gate))
+
+
+def default_config(gate: bool = False, name: str = "runtime_config.json") -> ConfigRepository:
+    """The bundled config. The gate is off unless asked for, so answer-path tests need one fake reply."""
+    return _GateSwitch(FileConfigRepository(Path(PROJECT_ROOT) / "config" / name), gate)

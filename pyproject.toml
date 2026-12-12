@@ -12,6 +12,7 @@ dependencies = [
     "httpx>=0.27",
     "sqlglot>=25.0",
     "redis>=5.0",
+    "fastembed>=0.7",
 ]
 
 [project.optional-dependencies]

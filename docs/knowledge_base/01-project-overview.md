@@ -34,7 +34,8 @@ file and a prompt file.
 - Backend: Python, FastAPI, SQLAlchemy (async) and asyncpg, deployed as a Vercel serverless function.
 - Model: an open-weight LLM behind any OpenAI-compatible API (Together AI in production; Groq, vLLM,
   llama.cpp or Ollama also work by changing two settings).
-- Database: Postgres on Neon, with pgvector for the knowledge-base embeddings.
+- Database: Postgres on Neon, with pgvector for the knowledge-base embeddings (all-MiniLM-L6-v2, run
+  locally with fastembed).
 - Redis (Upstash): answer cache, live prompt configuration and rate limits.
 - SQL safety: sqlglot parses every generated query before it runs.
 - Frontend: a single static HTML page served by Vercel's CDN.

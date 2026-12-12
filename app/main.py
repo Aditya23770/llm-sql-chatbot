@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from app.api.error_handlers import register_error_handlers
-from app.api.routes import admin, meta, query
+from app.api.routes import meta, query
 from app.container import Container
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging
@@ -52,7 +52,6 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     register_error_handlers(app)
     app.include_router(query.router)
     app.include_router(meta.router)
-    app.include_router(admin.router)
 
     # On Vercel, files in public/ are served by the CDN before this app sees the request.
     # This route only matters for local development.

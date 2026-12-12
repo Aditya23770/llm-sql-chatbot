@@ -64,6 +64,7 @@ class QueryResult:
 class GenerationOptions:
     max_tokens: int = 512
     temperature: float = 0.0
+<<<<<<< HEAD
     # Reasoning-model thinking budget: "low"/"none" turns off hidden chain-of-thought (far fewer tokens,
     # lower latency). Empty string leaves the model's default on. Sent only when non-empty.
     reasoning_effort: str = ""
@@ -97,6 +98,10 @@ class ModelConfig:
     normalize: StageOptions = StageOptions(max_tokens=1024)  # short output, but leave room to think
     reason: StageOptions = StageOptions(max_tokens=4096)     # the gather-phase action turns
     answer: StageOptions = StageOptions(max_tokens=3072)     # the streamed final analysis
+=======
+    json_mode: bool = False  # ask the server for a JSON object (response_format), when it supports it
+    reasoning_effort: str | None = None  # "low" | "medium" | "high" for models that think first (GLM-5.3)
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
 
 
 @dataclass(frozen=True)
@@ -124,6 +129,24 @@ class PromptConfig:
 
 
 @dataclass(frozen=True)
+class GateExample:
+    question: str
+    output: dict[str, Any]  # a GateResponse as JSON
+
+
+@dataclass(frozen=True)
+class GateConfig:
+    """Call 1: normalize the question, check it for safety, decide its scope. Off unless the config enables it."""
+
+    enabled: bool = False
+    max_tokens: int = 500
+    role: str = ""
+    domain: str = ""
+    instructions: tuple[str, ...] = ()
+    examples: tuple[GateExample, ...] = ()
+
+
+@dataclass(frozen=True)
 class RateLimitConfig:
     per_ip_per_minute: int = 10
     per_ip_per_day: int = 50
@@ -138,3 +161,4 @@ class RuntimeConfig:
     model: ModelConfig = field(default_factory=ModelConfig)
     max_result_rows: int = 200
     max_question_length: int = 500
+    gate: GateConfig = field(default_factory=GateConfig)

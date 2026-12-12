@@ -1,8 +1,8 @@
 """Build the RAG index from docs/knowledge_base into rag.kb_chunks (pgvector), or refresh the docs.
 
-DATABASE_URL and the embedding key come from the environment or .env (LLM_API_KEY is reused unless
-EMBEDDING_API_KEY is set), never from the command line. The deployed app can do the same build through
-POST /api/admin/rag/rebuild.
+DATABASE_URL comes from the environment or .env, never from the command line. Embeddings run locally with
+fastembed (all-MiniLM-L6-v2 by default; the first run downloads the model), so no API key is needed. The
+deployed app has no endpoint for this: build the index from your machine.
 
 Usage:
     python -m scripts.build_rag_index --write-column-docs   # regenerate the column reference from the hints JSON

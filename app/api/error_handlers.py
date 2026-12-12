@@ -18,6 +18,7 @@ _STATUS: dict[type[errors.ChatbotError], int] = {
     UnauthorizedError: 401,
     errors.RateLimitExceededError: 429,
     errors.LLMUnavailableError: 503,
+    errors.GuardrailUnavailableError: 503,
     errors.DatabaseUnavailableError: 503,
 }
 

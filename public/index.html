@@ -62,6 +62,7 @@
   <section id="out" hidden>
     <div class="card" id="replyCard" hidden><div class="label">Answer</div><div id="reply" class="reply"></div></div>
     <div class="card" id="noticeCard" hidden><div class="label">Note</div><div id="notice"></div></div>
+    <div class="card notice" id="scopeCard" hidden><div class="label">Note</div><div id="scopeNote"></div></div>
     <div class="card" id="sqlCard">
       <div class="label">Generated SQL</div>
       <pre id="sql"></pre>
@@ -132,6 +133,8 @@ async function ask(event) {
     $("reply").textContent = data.reply || "";
     $("sqlCard").hidden = isReply;
     $("sql").textContent = data.sql;
+    $("scopeCard").hidden = !data.scope_note;
+    $("scopeNote").textContent = data.scope_note || "";
     $("noticeCard").hidden = !data.notice;
     $("notice").textContent = data.notice || "";
     $("rowsCard").hidden = isReply || !!data.notice;
