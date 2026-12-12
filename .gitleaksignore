@@ -1,0 +1,2 @@
+# Reviewed false positive: a placeholder token ("YOUR_ADMIN_TOKEN") in a curl example in SETUP.md.
+5fd1f21dc09f50e24880c6cb5a8f767bc068aff6:SETUP.md:curl-auth-header:64

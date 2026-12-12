@@ -58,10 +58,12 @@ python -m scripts.build_rag_index --dry-run   # shows the chunks it would embed
 python -m scripts.build_rag_index             # embeds them into rag.kb_chunks
 ```
 
-On a deployed app you can do the same with the admin endpoint (needs `ADMIN_TOKEN` set on the server):
+On a deployed app you can do the same with the admin endpoint (needs `ADMIN_TOKEN` set on the server).
+Put your token in the `ADMIN_TOKEN` shell variable first, so it never sits in a file or your shell history:
 
 ```bash
-curl -X POST https://YOUR-APP.vercel.app/api/admin/rag/rebuild -H "X-Admin-Token: YOUR_ADMIN_TOKEN"
+read -rs ADMIN_TOKEN && export ADMIN_TOKEN     # paste the token, press Enter
+curl -X POST https://YOUR-APP.vercel.app/api/admin/rag/rebuild -H "X-Admin-Token: $ADMIN_TOKEN"
 ```
 
 The index and the live search must use the same `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS`. If you change
