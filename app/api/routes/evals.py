@@ -89,4 +89,5 @@ async def retrieval(question_id: str, settings: Settings = Depends(get_app_setti
     expected = expected_tables(question["sql"])
     retrieved = [table_from_heading(c.heading) for c in chunks]
     return {"id": question_id, "level": question.get("level", ""), "expected": expected, "retrieved": retrieved,
-            "search_ms": search_ms, "metrics": retrieval_metrics(expected, retrieved)}
+            "scores": [c.score for c in chunks], "search_ms": search_ms,
+            "metrics": retrieval_metrics(expected, retrieved)}

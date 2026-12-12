@@ -101,7 +101,7 @@ endpoints that serve the reference answers. **Set it on a preview deployment onl
 python -m benchmarks.run_agent_eval --url https://YOUR-PREVIEW.vercel.app \
     --input-price 0.10 --output-price 0.40      # USD per 1M tokens for your model
 
-# Search quality: recall@k, precision@k, hit@k (k = 1, 3, 5) and MRR
+# Search quality: recall@k, precision@k, F1@k, hit@k (k = 1, 3, 4, 5), MRR and similarity scores
 python -m benchmarks.run_retrieval_eval --url https://YOUR-PREVIEW.vercel.app
 
 # Safety: injections, data-change requests, off-topic questions
@@ -113,6 +113,12 @@ Results are written to `benchmarks/results/` (`agent-latest.md`, `retrieval-late
 How retrieval is scored: each benchmark question has a reference SQL query, and the tables it reads are the
 right answer. Recall@k is the share of those tables found in the top k results; precision@k is the share of
 the top k results that are needed. A one-table question can score at most 1/k on precision.
+
+Tuning the search: `RAG_TOP_K` (default 4) sets how many table notes go into the prompt, and
+`RAG_MIN_SIMILARITY` (default 0, off) drops notes whose cosine similarity to the question is below it; the best
+match is always kept. The retrieval report prints each table's score and the highest threshold that still keeps
+every needed table, so pick a value at or below that. A missed table breaks the SQL, while an extra one only
+costs prompt tokens, so favour recall.
 
 If your previews are behind Vercel's sign-in wall, run the evals against a local server
 (`--url http://localhost:8000`) with `EVAL_REFERENCE_ENABLED=true` in your local `.env`.

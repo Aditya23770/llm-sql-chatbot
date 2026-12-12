@@ -36,6 +36,7 @@ class KnowledgeChunk:
     source: str
     heading: str
     content: str
+    score: float | None = None  # cosine similarity to the question, when the store reports one
 
 
 @dataclass(frozen=True)

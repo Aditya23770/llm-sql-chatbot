@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # RAG is a core product feature and is ALWAYS on (no enable flag). The embedding endpoint and key
     # default to the LLM's when unset.
     rag_top_k: int = 4
+    # Cosine-similarity cut for table notes (0 to 1). 0 = off. The best match is always kept.
+    rag_min_similarity: float = 0.0
     embedding_model: str = "gemini-embedding-001"
     embedding_base_url: str = ""
     embedding_api_key: str = ""
@@ -77,6 +79,13 @@ class Settings(BaseSettings):
     def _relative_to_project(cls, value: Path) -> Path:
         # SCHEMA_HINTS_PATH=data/x.json means the same file locally and on Vercel.
         return value if value.is_absolute() else PROJECT_ROOT / value
+
+    @field_validator("rag_min_similarity")
+    @classmethod
+    def _unit_interval(cls, value: float) -> float:
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("RAG_MIN_SIMILARITY must be between 0 and 1")
+        return value
 
     @field_validator("embedding_dimensions")
     @classmethod

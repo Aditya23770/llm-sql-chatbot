@@ -13,15 +13,24 @@ logger = logging.getLogger(__name__)
 
 KB_TABLE = "rag.kb_chunks"
 _SEARCH = text(
-    f"SELECT source, heading, content FROM {KB_TABLE} "
+    f"SELECT source, heading, content, 1 - (embedding <=> CAST(:query AS vector)) AS similarity FROM {KB_TABLE} "
     "ORDER BY embedding <=> CAST(:query AS vector) LIMIT :k"
 )
 
 
+def above_threshold(chunks: list[KnowledgeChunk], min_similarity: float) -> list[KnowledgeChunk]:
+    """Drop chunks scoring below min_similarity, but always keep the best one so the agent never loses all
+    table notes (recall matters more than precision here). 0 turns the cut off."""
+    if min_similarity <= 0:
+        return chunks
+    return [c for i, c in enumerate(chunks) if i == 0 or (c.score is not None and c.score >= min_similarity)]
+
+
 class PgVectorKnowledgeBase(KnowledgeBase):
     def __init__(self, engine: AsyncEngine, embedder: Embedder, statement_timeout_ms: int = 3000,
-                 owns_engine: bool = False) -> None:
+                 owns_engine: bool = False, min_similarity: float = 0.0) -> None:
         self._engine = engine
+        self._min_similarity = float(min_similarity)
         self._embedder = embedder
         self._timeout_ms = int(statement_timeout_ms)
         self._owns_engine = owns_engine
@@ -45,7 +54,9 @@ class PgVectorKnowledgeBase(KnowledgeBase):
             else:
                 logger.warning("knowledge base search failed (%s); answering without it", exc.__class__.__name__)
             return []
-        return [KnowledgeChunk(r["source"], r["heading"], r["content"]) for r in rows]
+        chunks = [KnowledgeChunk(r["source"], r["heading"], r["content"], round(float(r["similarity"]), 4))
+                  for r in rows]
+        return above_threshold(chunks, self._min_similarity)
 
     async def aclose(self) -> None:
         await self._embedder.aclose()

@@ -57,6 +57,33 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _with_scores(sample: dict) -> str:
+    scores = sample.get("scores") or []
+    parts = []
+    for i, table in enumerate(sample["retrieved"][:5]):
+        score = scores[i] if i < len(scores) else None
+        parts.append(f"{table} ({score:.2f})" if isinstance(score, int | float) else table)
+    return ", ".join(parts)
+
+
+def threshold_hint(samples: list[dict]) -> list[str]:
+    """Scores of needed vs. not-needed tables, to choose RAG_MIN_SIMILARITY without losing recall."""
+    needed, other = [], []
+    for s in samples:
+        for table, score in zip(s["retrieved"], s.get("scores") or [], strict=False):
+            if isinstance(score, int | float):
+                (needed if table in s["expected"] else other).append(score)
+    if not needed:
+        return []
+    lines = [
+        "",
+        f"Similarity of needed tables: lowest {min(needed):.2f}, median {percentile(needed, 50):.2f}. "
+        + (f"Other retrieved tables: highest {max(other):.2f}, median {percentile(other, 50):.2f}." if other else ""),
+        f"A RAG_MIN_SIMILARITY at or below {min(needed):.2f} keeps every needed table in this set.",
+    ]
+    return lines
+
+
 def summarize(samples: list[dict]) -> str:
     mean = average([s["metrics"] for s in samples])
     search = [s.get("search_ms", 0) for s in samples]
@@ -80,10 +107,14 @@ def summarize(samples: list[dict]) -> str:
         "The app fetches k = 4 (RAG_TOP_K). A missed table breaks the SQL while an extra one only costs tokens,",
         "so recall@4 matters more than F1@4 here.",
         "",
-        "| Question | Needed tables | Top 5 retrieved | Recall@5 |",
+    ]
+    lines += threshold_hint(samples)
+    lines += [
+        "",
+        "| Question | Needed tables | Top 5 retrieved (similarity) | Recall@5 |",
         "|---|---|---|---|",
     ]
-    lines += [f"| {s['id']} | {', '.join(s['expected'])} | {', '.join(s['retrieved'][:5])} | "
+    lines += [f"| {s['id']} | {', '.join(s['expected'])} | {_with_scores(s)} | "
               f"{s['metrics']['recall@5']:.2f} |" for s in samples]
     return "\n".join(lines) + "\n"
 

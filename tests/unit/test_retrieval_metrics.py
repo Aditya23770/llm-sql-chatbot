@@ -43,3 +43,13 @@ def test_f1_combines_recall_and_precision():
     assert m["f1@1"] == 0.667  # p=1, r=0.5
     assert m["f1@4"] == 0.667  # p=0.5, r=1
     assert retrieval_metrics(["a"], ["x"])["f1@1"] == 0.0
+
+
+def test_report_shows_scores_and_a_threshold_hint():
+    from benchmarks.run_retrieval_eval import summarize
+
+    sample = {"id": "h02", "expected": ["doctors"], "retrieved": ["doctors", "patients"], "scores": [0.71, 0.48],
+              "search_ms": 100, "metrics": retrieval_metrics(["doctors"], ["doctors", "patients"])}
+    report = summarize([sample])
+    assert "doctors (0.71), patients (0.48)" in report
+    assert "at or below 0.71 keeps every needed table" in report

@@ -92,7 +92,8 @@ class Container:
             executor = PostgresQueryExecutor(engine, settings.db_statement_timeout_ms, settings.db_schema)
             # RAG is a core feature and always on. Retrieval never raises (it falls back to no context),
             # so an unbuilt index or an unreachable embedder degrades gracefully rather than breaking answers.
-            knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings))
+            knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings),
+                                                   min_similarity=settings.rag_min_similarity)
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)

@@ -103,3 +103,25 @@ async def test_the_answer_reports_how_many_passages_were_used():
                                MemoryCache(60), default_config(), knowledge_base=KB())
     result = await service.answer("what does this app do?")
     assert result.extra["knowledge_chunks"] == 1
+
+
+def test_similarity_cut_keeps_the_best_match_and_drops_weak_ones():
+    from app.domain.entities import KnowledgeChunk
+    from app.infrastructure.rag.pgvector_kb import above_threshold
+
+    chunks = [KnowledgeChunk("s", "Table a", "x", 0.41), KnowledgeChunk("s", "Table b", "y", 0.62),
+              KnowledgeChunk("s", "Table c", "z", 0.55)]
+    assert above_threshold(chunks, 0) == chunks
+    assert [c.heading for c in above_threshold(chunks, 0.6)] == ["Table a", "Table b"]
+    assert [c.heading for c in above_threshold(chunks, 0.9)] == ["Table a"]
+    assert above_threshold([], 0.5) == []
+
+
+def test_min_similarity_setting_must_be_between_zero_and_one():
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    assert Settings(rag_min_similarity=0.55).rag_min_similarity == 0.55
+    with pytest.raises(ValidationError):
+        Settings(rag_min_similarity=1.5)
