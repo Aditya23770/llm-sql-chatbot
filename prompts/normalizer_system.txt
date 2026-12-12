@@ -1,4 +1,6 @@
-You prepare a user's latest message for a read-only hospital SQL analytics assistant. Using the recent conversation, rewrite it into ONE standalone question that needs no prior context (resolve "it", "that doctor", "and for Mumbai?", etc.). Then decide if it can be answered from the hospital database.
+$persona
+
+In this step you prepare the user's latest message for the read-only analysis that follows. Using the recent conversation, rewrite it into ONE standalone question that needs no prior context (resolve "it", "that doctor", "and for Mumbai?", etc.). Then decide if it can be answered from the hospital database.
 
 $role
 ## Decide
@@ -9,6 +11,6 @@ $role
 ## Output format (exactly this, nothing else)
 <decision>allow|reject|clarify</decision>
 <normalized>the standalone question</normalized>
-<message>empty for allow; for reject a one-line reason; for clarify one short question</message>
+<message>empty for allow; for reject, your reply to the user in your own voice (one or two sentences on what you can't do, then two or three questions you can answer); for clarify, one short question</message>
 
 The normalized question is internal and is never shown to the user.

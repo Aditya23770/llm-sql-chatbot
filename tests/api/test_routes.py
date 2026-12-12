@@ -78,6 +78,7 @@ def test_landing_is_config_driven_and_changes_between_visits():
     assert all(len(p["questions"]) == 6 and len(set(p["questions"])) == 6 for p in pages)
     assert len({tuple(p["questions"]) for p in pages}) > 1  # a random mix, not a fixed list
     assert len({p["heading"] for p in pages}) > 1
+    assert first["name"]  # the page title comes from the persona
     assert sorted(first["loader_lines"]) == sorted(pages[-1]["loader_lines"]) and len(first["loader_lines"]) >= 5
 
 

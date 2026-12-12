@@ -32,7 +32,7 @@ class InputGuard:
 
     async def check(self, question: str, config: RuntimeConfig,
                     schema: DatabaseSchema) -> tuple[GateResponse, Completion]:
-        system_prompt = self._prompt_builder.build_gate_prompt(config.gate, schema)
+        system_prompt = self._prompt_builder.build_gate_prompt(config.gate, schema, config.prompt.persona)
         options = GenerationOptions(max_tokens=config.gate.max_tokens, temperature=0.0,
                                     json_mode=config.generation.json_mode,
                                     reasoning_effort=config.generation.reasoning_effort)

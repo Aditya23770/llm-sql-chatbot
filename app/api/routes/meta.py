@@ -50,6 +50,7 @@ async def landing(response: Response, container: Container = Depends(get_contain
     lines = list(page.loader_lines)
     random.shuffle(lines)
     return {
+        "name": config.prompt.persona.name,
         "heading": random.choice(page.headings) if page.headings else _DEFAULT_HEADING,
         "questions": picked,
         "loader_lines": lines,

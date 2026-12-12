@@ -114,6 +114,18 @@ class FewShotExample:
 
 
 @dataclass(frozen=True)
+class PersonaConfig:
+    """Who the assistant is. Rendered once (prompts/persona.txt) and loaded into every model call, so the
+    guardrail step and the analyst speak with the same name, voice and limits."""
+
+    name: str = ""
+    tagline: str = ""                    # finishes the sentence "You are <name>, ..."
+    personality: tuple[str, ...] = ()
+    helps_with: tuple[str, ...] = ()
+    cannot_help_with: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class PromptConfig:
     """Everything that shapes the prompt. Loaded from Redis (or the bundled JSON file) at runtime."""
 
@@ -126,6 +138,7 @@ class PromptConfig:
     few_shots: tuple[FewShotExample, ...]
     reasoning_mode: str = "cot"  # "cot" (think, then answer in <sql>) or "direct" (SQL only)
     advisor: tuple[str, ...] = ()  # how to converse: clarify, recommend questions, suggest follow-ups
+    persona: PersonaConfig = field(default_factory=PersonaConfig)
 
 
 @dataclass(frozen=True)
