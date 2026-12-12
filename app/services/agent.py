@@ -91,7 +91,7 @@ class AgentService:
         knowledge_top_k: int = 4,
         max_tool_calls: int = 5,
         result_row_cap: int = 50,
-        memory_window: int = 3,
+        memory_window: int = 2,
     ) -> None:
         self._llm = llm
         self._schema = schema_repository

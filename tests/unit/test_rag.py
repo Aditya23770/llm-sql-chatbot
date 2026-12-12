@@ -125,3 +125,56 @@ def test_min_similarity_setting_must_be_between_zero_and_one():
     assert Settings(rag_min_similarity=0.55).rag_min_similarity == 0.55
     with pytest.raises(ValidationError):
         Settings(rag_min_similarity=1.5)
+
+
+def _note(table: str, columns: str, score: float, body: str = "") -> "object":
+    from app.domain.entities import KnowledgeChunk
+
+    lines = "\n".join(f"- {c} (text)." for c in columns.split())
+    return KnowledgeChunk("s", f"Table {table}", f"Table {table} — {body}\nColumns:\n{lines}", score, score)
+
+
+def test_keyword_terms_split_snake_case_fold_plurals_and_drop_stopwords():
+    from app.infrastructure.rag.keywords import terms
+
+    assert terms("How many lab_orders were flagged by pharmacies?") == {"lab", "order", "flagged", "pharmacy"}
+
+
+def test_keyword_score_favours_the_named_table_and_ignores_words_every_note_has():
+    from app.infrastructure.rag.keywords import keyword_scores
+
+    notes = [_note("patients", "patient_id full_name", 0.6), _note("wards", "ward_id bed_count patient_id", 0.5),
+             _note("payments", "payment_id patient_id amount", 0.55)]
+    scores = keyword_scores("bed count per ward for each patient", notes)
+    assert scores[1] == 1.0 and scores[0] < 0.1 and scores[2] < 0.1
+
+
+def test_alternative_words_count_like_the_table_name(tmp_path):
+    import json
+
+    from app.infrastructure.rag.keywords import keyword_scores, load_table_keywords
+
+    path = tmp_path / "kw.json"
+    path.write_text(json.dumps({"_about": "x", "appointments": ["visit", "consultation"]}), encoding="utf-8")
+    extra = load_table_keywords(path)
+    notes = [_note("appointments", "appointment_id scheduled_at", 0.5), _note("patients", "patient_id", 0.6)]
+    assert keyword_scores("visits last month", notes, extra) == [1.0, 0.0]
+    assert keyword_scores("visits last month", notes) == [0.0, 0.0]
+    assert load_table_keywords(tmp_path / "missing.json") == {}
+
+
+def test_rerank_boosts_but_never_drops_a_note():
+    from app.infrastructure.rag.pgvector_kb import rerank
+
+    notes = [_note("patients", "patient_id", 0.60), _note("wards", "ward_id bed_count", 0.55)]
+    ranked = rerank("bed count per ward", notes, 0.1)
+    assert [c.heading for c in ranked] == ["Table wards", "Table patients"]
+    assert ranked[0].score == 0.65 and ranked[0].similarity == 0.55 and ranked[0].keyword == 1.0
+    assert rerank("bed count per ward", notes, 0) == notes
+
+
+def test_sliding_window_size_setting():
+    from app.core.config import Settings
+
+    assert Settings().memory_window_turns == 2
+    assert Settings(SLIDING_WINDOW_SIZE=4).memory_window_turns == 4

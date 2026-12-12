@@ -36,7 +36,9 @@ class KnowledgeChunk:
     source: str
     heading: str
     content: str
-    score: float | None = None  # cosine similarity to the question, when the store reports one
+    score: float | None = None  # ranking score: cosine similarity, plus the keyword boost when it is on
+    similarity: float | None = None  # cosine similarity alone
+    keyword: float | None = None  # keyword match in [0, 1], when the boost is on
 
 
 @dataclass(frozen=True)

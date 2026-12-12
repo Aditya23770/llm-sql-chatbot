@@ -13,6 +13,7 @@ Example
 
 import argparse
 import json
+import math
 import sys
 import time
 from datetime import UTC, datetime
@@ -116,6 +117,49 @@ def threshold_sweep(samples: list[dict], thresholds: tuple[float, ...] = SWEEP, 
     return lines
 
 
+BOOST_WEIGHTS = (0.0, 0.05, 0.10, 0.15, 0.20, 0.30)
+
+
+def boost_sweep(samples: list[dict], weights: tuple[float, ...] = BOOST_WEIGHTS, k: int = SWEEP_K) -> list[str]:
+    """What RAG_KEYWORD_WEIGHT would do: re-ranks every candidate by similarity + weight x keyword match,
+    worked out offline from one search. For each weight it also finds the highest RAG_MIN_SIMILARITY that
+    still keeps every needed table, and how many tables that cut leaves in the prompt."""
+    usable = [s for s in samples if s.get("candidates")]
+    if not usable:
+        return []
+    lines = ["", f"Keyword boost sweep at k = {k} (RAG_KEYWORD_WEIGHT; score = similarity + weight x keyword):", "",
+             f"| Weight | Recall@{k} | Precision@{k} | MRR | Highest safe cut | Tables kept at that cut (avg) |",
+             "|---|---|---|---|---|---|"]
+    for w in weights:
+        recalls, precisions, rrs, needed_low, ranked_all = [], [], [], [], []
+        for s in usable:
+            ranked = sorted(((c["similarity"] or 0.0) + w * (c["keyword"] or 0.0), c["table"])
+                            for c in s["candidates"])[::-1]
+            ranked_all.append(ranked)
+            top = [t for _, t in ranked[:k]]
+            needed = set(s["expected"])
+            found = needed.intersection(top)
+            recalls.append(len(found) / len(needed))
+            precisions.append(len(found) / k)
+            rrs.append(next((1 / (i + 1) for i, (_, t) in enumerate(ranked) if t in needed), 0.0))
+            needed_low.append(min((sc for i, (sc, t) in enumerate(ranked[:k]) if t in needed and i > 0),
+                                  default=None))
+        n = len(usable)
+        recall = sum(recalls) / n
+        if recall < 1.0:
+            cut_text, kept_text = "none", "-"
+        else:
+            lows = [x for x in needed_low if x is not None]
+            cut = math.floor(min(lows) * 100) / 100 if lows else 1.0
+            kept = [sum(1 for i, (sc, _) in enumerate(r[:k]) if i == 0 or sc >= cut) for r in ranked_all]
+            cut_text, kept_text = f"{cut:.2f}", f"{sum(kept) / n:.1f}"
+        lines.append(f"| {w:.2f} | {recall:.2f} | {sum(precisions) / n:.2f} | {sum(rrs) / n:.2f} | {cut_text} | "
+                     f"{kept_text} |")
+    lines.append("")
+    lines.append("A higher safe cut with fewer tables kept means the boost pushes needed tables clear of the rest.")
+    return lines
+
+
 def summarize(samples: list[dict]) -> str:
     mean = average([s["metrics"] for s in samples])
     search = [s.get("search_ms", 0) for s in samples]
@@ -142,6 +186,7 @@ def summarize(samples: list[dict]) -> str:
     ]
     lines += threshold_hint(samples)
     lines += threshold_sweep(samples)
+    lines += boost_sweep(samples)
     lines += [
         "",
         "| Question | Needed tables | Top 5 retrieved (similarity) | Recall@5 |",

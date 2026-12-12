@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     # Cosine-similarity cut for table notes (0 to 1). 0 = off. The best match is always kept.
     rag_min_similarity: float = 0.0
+    # Keyword boost (0 to 1): adds this weight x keyword match to each note's similarity before ranking. 0 = off.
+    rag_keyword_weight: float = 0.0
+    # Other words people use for each table; a match counts like the table's own name. Missing file = none.
+    rag_keywords_path: Path = PROJECT_ROOT / "data" / "healthcare_table_keywords.json"
     embedding_model: str = "gemini-embedding-001"
     embedding_base_url: str = ""
     embedding_api_key: str = ""
@@ -60,7 +64,9 @@ class Settings(BaseSettings):
     agent_analysis_max_tokens: int = 800  # token budget for the written analysis
 
     # Session memory (sliding window) and the polling job store. Both ephemeral, with a TTL.
-    memory_window_turns: int = 3  # last N (question, sql, analysis) exchanges fed to the pipeline
+    # Sliding window: how many earlier (question, sql, answer) exchanges go into the agent's prompt.
+    memory_window_turns: int = Field(default=2, validation_alias=AliasChoices("SLIDING_WINDOW_SIZE",
+                                                                               "MEMORY_WINDOW_TURNS"))
     memory_ttl_seconds: int = 1_800  # idle session memory self-expires after this
     job_ttl_seconds: int = 300  # polling job record lifetime
     # Evals: when on, GET /api/eval/reference/{id} runs the reference SQL of one checked-in benchmark question
@@ -74,17 +80,18 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
 
-    @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path", "eval_questions_path")
+    @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path", "eval_questions_path",
+                     "rag_keywords_path")
     @classmethod
     def _relative_to_project(cls, value: Path) -> Path:
         # SCHEMA_HINTS_PATH=data/x.json means the same file locally and on Vercel.
         return value if value.is_absolute() else PROJECT_ROOT / value
 
-    @field_validator("rag_min_similarity")
+    @field_validator("rag_min_similarity", "rag_keyword_weight")
     @classmethod
-    def _unit_interval(cls, value: float) -> float:
+    def _unit_interval(cls, value: float, info) -> float:
         if not 0.0 <= value <= 1.0:
-            raise ValueError("RAG_MIN_SIMILARITY must be between 0 and 1")
+            raise ValueError(f"{info.field_name.upper()} must be between 0 and 1")
         return value
 
     @field_validator("embedding_dimensions")

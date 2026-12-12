@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.dependencies import get_app_settings, get_container, require_api_key
 from app.container import Container
 from app.core.config import Settings
+from app.infrastructure.rag.pgvector_kb import CANDIDATE_POOL
 from app.services.evals.grading import grade
 from app.services.evals.retrieval import KS, expected_tables, retrieval_metrics, table_from_heading
 from app.services.job_sink import JobStoreSink
@@ -84,10 +85,16 @@ async def retrieval(question_id: str, settings: Settings = Depends(get_app_setti
     if container.knowledge_base is None:
         raise HTTPException(status_code=503, detail="The knowledge base is not configured.")
     started = time.perf_counter()
-    chunks = await container.knowledge_base.search(question["question"], max(KS))
+    pool = await container.knowledge_base.search(question["question"], CANDIDATE_POOL)
     search_ms = round((time.perf_counter() - started) * 1000)
+    chunks = pool[: max(KS)]
     expected = expected_tables(question["sql"])
     retrieved = [table_from_heading(c.heading) for c in chunks]
+    # Every candidate with its similarity and keyword match, so the benchmark can try boost weights offline.
+    match = getattr(container.knowledge_base, "keyword_match", None)
+    keywords = match(question["question"], pool) if match else [None] * len(pool)
+    candidates = [{"table": table_from_heading(c.heading), "similarity": c.similarity, "keyword": kw}
+                  for c, kw in zip(pool, keywords, strict=True)]
     return {"id": question_id, "level": question.get("level", ""), "expected": expected, "retrieved": retrieved,
-            "scores": [c.score for c in chunks], "search_ms": search_ms,
+            "scores": [c.score for c in chunks], "search_ms": search_ms, "candidates": candidates,
             "metrics": retrieval_metrics(expected, retrieved)}

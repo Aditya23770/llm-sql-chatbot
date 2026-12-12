@@ -27,6 +27,7 @@ from app.infrastructure.jobs.store import JobStore, build_job_store
 from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
 from app.infrastructure.memory.store import build_memory
 from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder
+from app.infrastructure.rag.keywords import load_table_keywords
 from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 from app.infrastructure.ratelimit.limiters import MemoryRateLimiter, RedisRateLimiter
 from app.infrastructure.redis.client import create_redis_client
@@ -93,7 +94,9 @@ class Container:
             # RAG is a core feature and always on. Retrieval never raises (it falls back to no context),
             # so an unbuilt index or an unreachable embedder degrades gracefully rather than breaking answers.
             knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings),
-                                                   min_similarity=settings.rag_min_similarity)
+                                                   min_similarity=settings.rag_min_similarity,
+                                                   keyword_weight=settings.rag_keyword_weight,
+                                                   table_keywords=load_table_keywords(settings.rag_keywords_path))
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)
