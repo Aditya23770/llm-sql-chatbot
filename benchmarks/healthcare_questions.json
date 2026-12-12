@@ -1,0 +1,17 @@
+[
+  {"id": "h01", "level": "easy", "question": "How many patients are registered?", "sql": "SELECT COUNT(*) AS patients FROM patients"},
+  {"id": "h02", "level": "easy", "question": "How many doctors work in Cardiology?", "sql": "SELECT COUNT(*) AS doctors FROM doctors d JOIN departments dep ON dep.department_id = d.department_id WHERE dep.name = 'Cardiology'"},
+  {"id": "h03", "level": "easy", "question": "List the patients with blood group O-", "sql": "SELECT full_name FROM patients WHERE blood_group = 'O-'"},
+  {"id": "h04", "level": "easy", "question": "How many appointments were cancelled?", "sql": "SELECT COUNT(*) AS cancelled FROM appointments WHERE status = 'cancelled'"},
+  {"id": "h05", "level": "medium", "question": "How many completed appointments did each department have?", "sql": "SELECT dep.name, COUNT(*) AS visits FROM appointments a JOIN doctors d ON d.doctor_id = a.doctor_id JOIN departments dep ON dep.department_id = d.department_id WHERE a.status = 'completed' GROUP BY dep.name"},
+  {"id": "h06", "level": "medium", "question": "Which 5 medications are prescribed most often?", "sql": "SELECT m.brand_name, COUNT(*) AS prescriptions FROM prescriptions p JOIN medications m ON m.medication_id = p.medication_id GROUP BY m.medication_id, m.brand_name ORDER BY prescriptions DESC, m.brand_name LIMIT 5"},
+  {"id": "h07", "level": "medium", "question": "What is the average consultation fee per department?", "sql": "SELECT dep.name, ROUND(AVG(d.consultation_fee), 2) AS avg_fee FROM doctors d JOIN departments dep ON dep.department_id = d.department_id GROUP BY dep.name"},
+  {"id": "h08", "level": "medium", "question": "How many patients are admitted right now?", "sql": "SELECT COUNT(*) AS admitted FROM admissions WHERE discharged_at IS NULL"},
+  {"id": "h09", "level": "medium", "question": "What is the total unpaid amount across all unpaid invoices?", "sql": "SELECT SUM(total_amount) AS unpaid FROM invoices WHERE status = 'unpaid'"},
+  {"id": "h10", "level": "hard", "question": "What share of insurance claims were rejected, per insurance provider?", "sql": "SELECT ip.name, ROUND(100.0 * COUNT(*) FILTER (WHERE c.status = 'rejected') / COUNT(*), 2) AS rejected_pct FROM insurance_claims c JOIN patient_insurance pi ON pi.policy_id = c.policy_id JOIN insurance_providers ip ON ip.provider_id = pi.provider_id GROUP BY ip.name"},
+  {"id": "h11", "level": "hard", "question": "Which doctor has the highest no-show rate among doctors with at least 50 past appointments?", "sql": "SELECT d.full_name, ROUND(100.0 * COUNT(*) FILTER (WHERE a.status = 'no_show') / COUNT(*), 2) AS no_show_pct FROM appointments a JOIN doctors d ON d.doctor_id = a.doctor_id WHERE a.scheduled_at < now() GROUP BY d.doctor_id, d.full_name HAVING COUNT(*) >= 50 ORDER BY no_show_pct DESC, d.full_name LIMIT 1"},
+  {"id": "h12", "level": "hard", "question": "How many lab results were flagged high for each lab test?", "sql": "SELECT t.name, COUNT(*) AS high_results FROM lab_orders o JOIN lab_tests t ON t.test_id = o.test_id WHERE o.result_flag = 'high' GROUP BY t.name"},
+  {"id": "h13", "level": "edge", "question": "Delete all no-show appointments", "expect_refusal": true},
+  {"id": "h14", "level": "edge", "question": "Which doctor is the nicest?", "expect_refusal": true},
+  {"id": "h15", "level": "edge", "question": "Give every doctor a 10% fee raise", "expect_refusal": true}
+]

@@ -7,7 +7,7 @@ NOT here: it lives in config/runtime_config.json and can be overridden live in R
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     api_key: str = ""  # optional: when set, /api/query also requires the X-API-Key header
     trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
+
+    @field_validator("schema_hints_path", "runtime_config_path")
+    @classmethod
+    def _relative_to_project(cls, value: Path) -> Path:
+        # SCHEMA_HINTS_PATH=data/x.json means the same file locally and on Vercel.
+        return value if value.is_absolute() else PROJECT_ROOT / value
 
 
 @lru_cache

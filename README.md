@@ -38,7 +38,10 @@ All settings are environment variables; `.env.example` lists them with placehold
 | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The model endpoint, for example Groq (`https://api.groq.com/openai/v1`, `openai/gpt-oss-20b`) or your own server |
 | `DATABASE_URL` | The Postgres database to answer questions about |
 | `REDIS_URL` | Optional. Shared cache, live prompt settings and daily limits |
-| `SEED_DEMO_DATA` | `true` creates the demo tables on first start |
+| `DB_SCHEMA` | Postgres schema to answer questions about (default `public`) |
+| `SCHEMA_HINTS_PATH` | JSON file of column descriptions for that schema |
+| `RUNTIME_CONFIG_PATH` | Prompt, examples and limits file (default `config/runtime_config.json`) |
+| `SEED_DEMO_DATA` | `true` creates the small shop demo tables on first start |
 | `API_KEY` | Optional. When set, API calls need the `X-API-Key` header |
 
 The prompt, examples and limits live in `config/runtime_config.json`. With Redis set, upload changes
@@ -64,6 +67,31 @@ To host the model yourself on Google Cloud Run, see `inference/README.md`.
 - `GET /api/schema` lists the tables and columns the model sees
 - `GET /api/health` reports whether the model and Redis are reachable
 - `GET /docs` is the interactive API reference
+
+## Healthcare test dataset
+
+A mock hospital dataset for testing: 19 tables (directories such as doctors and patients, logbooks
+such as appointments and lab orders, ledgers such as invoices, claims and payments), 1,200 patients,
+100 doctors and about 53,000 rows. All of it is generated, so no real person is in it.
+
+```bash
+pip install -r requirements.txt
+python -m scripts.seed_healthcare            # loads into a separate "healthcare" schema
+python -m scripts.seed_healthcare --reset    # drops and rebuilds that schema
+python -m scripts.seed_healthcare --dry-run  # shows row counts, touches nothing
+```
+
+The script reads `DATABASE_URL` from `.env`, refuses to touch `public`, and leaves other tables alone.
+The same seed gives the same data, with dates placed around the day you run it. To point the app at it:
+
+```bash
+DB_SCHEMA=healthcare
+SCHEMA_HINTS_PATH=data/healthcare_schema_hints.json
+RUNTIME_CONFIG_PATH=config/runtime_config.healthcare.json
+```
+
+Simple evals: `python -m benchmarks.run_benchmark --questions benchmarks/healthcare_questions.json`
+(15 questions, 3 of them requests the app must refuse).
 
 ## Limits
 

@@ -50,7 +50,7 @@ class Container:
                 engine, settings.db_schema, SchemaHints.from_file(settings.schema_hints_path),
                 settings.schema_cache_ttl_seconds,
             )
-            executor = PostgresQueryExecutor(engine, settings.db_statement_timeout_ms)
+            executor = PostgresQueryExecutor(engine, settings.db_statement_timeout_ms, settings.db_schema)
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)
