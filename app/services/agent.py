@@ -35,6 +35,7 @@ from app.domain.ports import (
 from app.services.agent_prompts import (
     ANSWER_INSTRUCTION,
     CONVERSATION_INSTRUCTION,
+    FOLLOWUP_INSTRUCTION,
     OVERVIEW_INSTRUCTION,
     agent_system_prompt,
     agent_user_message,
@@ -222,8 +223,9 @@ class AgentService:
             {"role": "user", "content": conversation_user_message(message, list(zip(
                 [t.name for t in tables], notes, strict=True)), memory=memory, related=bool(related))},
         ]
+        instruction = FOLLOWUP_INSTRUCTION if followup else CONVERSATION_INSTRUCTION
         analysis, suggestions, blocks = await self._stream_answer(messages, config.model, sink, usage,
-                                                                  instruction=CONVERSATION_INSTRUCTION)
+                                                                  instruction=instruction)
         return AgentAnswer(analysis=analysis, blocks=blocks, suggestions=suggestions, model=config.model.name)
 
     async def _tour(self, message: str, schema: DatabaseSchema, config: RuntimeConfig, sink: JobSink,
@@ -234,7 +236,7 @@ class AgentService:
         model = config.model
         messages = [
             {"role": "system", "content": overview_system_prompt(config.prompt)},
-            {"role": "user", "content": overview_user_message(message, render_catalog(schema))},
+            {"role": "user", "content": overview_user_message(message, render_catalog(schema), len(schema.tables))},
         ]
         by_name = {t.name.lower(): t for t in schema.tables}
         fetched: set[str] = set()

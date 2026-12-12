@@ -68,8 +68,8 @@ _CONVERSATION_GUIDES = {
         "they can do. Do not introduce yourself, greet them or list your abilities: that reads as a canned "
         "answer. In two or three sentences, react to what they have actually been asking: what it opens up, a "
         "deeper cut of the same thing, or a nearby question they haven't tried, using the tables below. Shape "
-        "the reply around their questions, not a fixed format, and keep it to one short <text> block (a <note> "
-        "only if it truly helps). The suggestions should follow on from their questions."
+        "the reply around their questions, not a fixed format, and keep it to one short <text> block with no "
+        "list. The suggestions should follow on from their questions."
     ),
     "chat": (
         "Reply naturally to what they said, in one to three sentences and in your own voice. If it fits, offer "
@@ -100,6 +100,10 @@ CONVERSATION_INSTRUCTION = (
     "Write your reply now as typed blocks (<text>, <list>, <note>), then the <suggestions> block. "
     "No figures from the data and no SQL."
 )
+FOLLOWUP_INSTRUCTION = (
+    "Write your reply now: two or three sentences in a single <text> block, with no list and no greeting, "
+    "then the <suggestions> block. No figures from the data and no SQL."
+)
 
 
 # -- Overview: questions about the tables and columns themselves -----------------------------------------
@@ -122,8 +126,9 @@ def overview_system_prompt(config: PromptConfig) -> str:
     ).strip() + "\n"
 
 
-def overview_user_message(message: str, catalog: str) -> str:
-    return f"{_section('Every table in the database', catalog)}\n\nMessage: {message}"
+def overview_user_message(message: str, catalog: str, table_count: int) -> str:
+    title = f"Every table in the database ({table_count} tables, so a full tour covers all {table_count})"
+    return f"{_section(title, catalog)}\n\nMessage: {message}"
 
 
 def overview_notes_message(notes: Sequence[tuple[str, str]]) -> str:
@@ -132,8 +137,9 @@ def overview_notes_message(notes: Sequence[tuple[str, str]]) -> str:
 
 
 OVERVIEW_INSTRUCTION = (
-    "Now explain, as typed blocks (<text>, <list>, <note>), then the <suggestions> block. Cover every table "
-    "the message is about, and skip none of them. No figures from the data and no SQL."
+    "This is Step 2: the lookups are over, so do not ask for anything more and do not repeat your decision. "
+    "Write the explanation itself now, as typed blocks (<text>, <list>, <note>), then the <suggestions> block. "
+    "Cover every table the message is about, and skip none of them. No figures from the data and no SQL."
 )
 
 

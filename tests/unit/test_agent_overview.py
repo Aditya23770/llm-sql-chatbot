@@ -79,6 +79,7 @@ async def test_overview_can_skip_the_notes_when_the_catalog_is_enough():
     await service.run("list the tables", session_id="s1")
     assert kb.queries == []
     assert "t9 -- table 9" in llm.last_answer_messages[1]["content"]
+    assert "(10 tables" in llm.last_answer_messages[1]["content"]
 
 
 async def test_overview_fetches_only_the_tables_it_names():
@@ -110,6 +111,7 @@ async def test_first_explore_introduces_and_later_explore_builds_on_the_conversa
 
     system, user = llm.last_answer_messages[0]["content"], llm.last_answer_messages[1]["content"]
     assert "Do not introduce yourself" in system and "Introduce yourself in one sentence" not in system
+    assert "single <text> block, with no list" in llm.last_answer_messages[-1]["content"]
     assert "Which doctor has the most no-shows?" in user
     assert "[Table t4]" in user and "[Table t6]" in user  # the tables they already used come first
 
