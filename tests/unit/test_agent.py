@@ -135,7 +135,7 @@ async def test_happy_path_runs_display_query_then_streams_answer():
     assert answer.analysis == "Here is what the data shows."
     assert answer.suggestions == ["q one", "q two", "q three"]
     assert [q.purpose for q in answer.queries] == ["display"]
-    assert answer.row_count == 2 and answer.columns == ["appointment_id"]
+    assert answer.row_count == 2 and answer.columns == ["Appointment ID"]
     assert len(executor.executed) == 1
     assert sink.phases[-1] == "done" and "streaming" in sink.phases
     assert sink.result is not None and sink.result["question"] == "show completed ones"

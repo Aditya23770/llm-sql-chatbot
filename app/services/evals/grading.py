@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from app.services.presentation import present_value
+from app.services.presentation import present_table, present_value
 
 
 def normalize_rows(rows: list[dict]) -> list[tuple]:
@@ -16,6 +16,8 @@ def normalize_rows(rows: list[dict]) -> list[tuple]:
         except ValueError:
             return str(value).strip().lower()
 
+    if rows:  # answers show spans like avg_wait_minutes as words, so the reference is shown the same way
+        rows = present_table(list(rows[0].keys()), rows)[1]
     return sorted((tuple(sorted((norm(v) for v in row.values()), key=repr)) for row in rows), key=repr)
 
 

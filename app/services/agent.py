@@ -51,7 +51,7 @@ from app.services.agent_prompts import (
 from app.services.agent_protocol import answer_source, extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
 from app.services.parsing.answer_blocks import parse_blocks
-from app.services.presentation import present_rows
+from app.services.presentation import present_blocks, present_table
 from app.services.prompting.prompt_builder import PromptBuilder
 from app.services.sql_rule_engine import SqlRuleEngine
 
@@ -386,12 +386,13 @@ class AgentService:
             no_data_needed = not attempted_sql and not usage.stalled
             messages.append({"role": "user", "content": _NO_QUERY_NOTE if no_data_needed else _NO_DATA_NOTE})
         analysis, suggestions, blocks = await self._stream_answer(messages, model, sink, usage)
+        shown_columns, shown_rows = present_table(display_columns, display_rows)
         return AgentAnswer(
             analysis=analysis,
             blocks=blocks,
             queries=queries,
-            columns=display_columns,
-            rows=present_rows(display_rows),
+            columns=shown_columns,
+            rows=shown_rows,
             row_count=len(display_rows),
             truncated=truncated,
             suggestions=suggestions,
@@ -495,7 +496,7 @@ class AgentService:
 
 def _with_blocks(answer: AgentAnswer) -> AgentAnswer:
     """The answer's typed blocks: the model's own (or the reply's), then one SQL block per query that ran."""
-    blocks = list(answer.blocks) or parse_blocks(answer.reply or answer.analysis or _EMPTY_ANSWER)
+    blocks = present_blocks(list(answer.blocks) or parse_blocks(answer.reply or answer.analysis or _EMPTY_ANSWER))
     blocks += [SqlBlock(sql=q.sql, purpose=q.purpose) for q in answer.queries]
     return answer.model_copy(update={"blocks": blocks})
 
