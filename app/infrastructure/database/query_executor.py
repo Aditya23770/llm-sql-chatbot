@@ -52,7 +52,24 @@ class PostgresQueryExecutor(QueryExecutor):
         await self._engine.dispose()
 
 
+def humanize_duration(value: dt.timedelta) -> str:
+    """A Postgres interval as people say it: '2 hours 5 minutes', not 'PT2H5M' or '2:05:00'."""
+    total = round(value.total_seconds())
+    sign = "minus " if total < 0 else ""
+    total = abs(total)
+    parts = []
+    for name, size in (("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)):
+        amount, total = divmod(total, size)
+        if amount:
+            parts.append(f"{amount} {name}{'' if amount == 1 else 's'}")
+    if not parts:
+        return "0 seconds"
+    return sign + " ".join(parts[:2])  # the two largest units are enough to read at a glance
+
+
 def _jsonable(value: Any) -> Any:
+    if isinstance(value, dt.timedelta):
+        return humanize_duration(value)
     if isinstance(value, decimal.Decimal):
         return float(value)
     if isinstance(value, (dt.date, dt.datetime, dt.time)):

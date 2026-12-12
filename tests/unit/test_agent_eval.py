@@ -33,3 +33,10 @@ def test_extra_columns_that_change_sort_order_still_match():
                              {"id": 1, "full_name": "Riya Khan", "city": "Agra"}])
     assert rows_match(expected, actual)
     assert not rows_match(expected, normalize_rows([{"full_name": "Riya Khan"}, {"full_name": "Someone"}]))
+
+
+def test_grading_matches_raw_reference_rows_against_presented_answer_rows():
+    from app.services.presentation import present_rows
+
+    reference = {"rows": [{"day": "2026-11-03", "status": "no_show", "active": True, "n": 4}]}
+    assert grade(reference, {"rows": present_rows(reference["rows"])})

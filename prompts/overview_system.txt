@@ -23,7 +23,7 @@ Explain in plain words, in the order the tables are listed. Build the reply from
   - one short point per line
   </list>
   <note>One short tip.</note>
-For a full tour, open with one <text> sentence that says how many tables there are (use the count given with the catalog) and what areas they cover, then give each table its own <list>: the first line names the table and what one row is, and the next lines cover its columns, each as "column_name: what it means" (group obvious ones like ids and timestamps on one line). If they only asked for the tables, use one <list> with one line per table. End with a <note> on how the main tables link together. Write nothing outside the tags: no headings, no HTML and no SQL. End with:
+For a full tour, open with one <text> sentence that says how many tables there are (use the count given with the catalog) and what areas they cover, then give each table its own <list>: the first line names the table in plain words and says what one row is, and the next lines cover its columns, each as "Plain name: what it means", for example "Waiting time: how long the patient waited" (group obvious ones like ids and timestamps on one line). Never write a snake_case name like waiting_time; say it the way a person would. If they only asked for the tables, use one <list> with one line per table. End with a <note> on how the main tables link together. Write nothing outside the tags: no headings, no HTML and no SQL. End with:
   <suggestions>
   three short questions the person could ask next, one per line
   </suggestions>
