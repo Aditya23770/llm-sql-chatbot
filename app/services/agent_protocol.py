@@ -7,7 +7,8 @@ Phase A (gather) - each assistant turn is a short status line plus exactly one a
     <fetch>table or topic</fetch>                 pull more schema context
     <ready/>                                      done gathering; go write the answer
 
-Phase B (answer) - one streamed turn: the analysis text, then
+Phase B (answer) - one streamed turn: the answer as typed blocks (<text>, <list>, <table>, <stats>,
+<note>; see app/services/parsing/answer_blocks.py), then
     <suggestions>
     follow-up one
     follow-up two
@@ -83,13 +84,18 @@ def parse_action(text: str) -> Action:
     return Action(kind="ready", status=status)
 
 
-def extract_analysis(text: str) -> str:
-    """The answer text, with any <suggestions> block and stray tags removed."""
+def answer_source(text: str) -> str:
+    """The answer with its block tags kept, for the block parser: no <suggestions> block, no pasted SQL."""
     body = _SUGGESTIONS.sub("", text)
     paragraphs = re.split(r"\n\s*\n", body)
-    body = "\n\n".join(p for p in paragraphs if not (_SQL_START.match(p) and _HAS_FROM.search(p)))
-    body = body.replace("```sql", "").replace("```", "")
-    return _PARTIAL_TAG.sub("", _TAGS.sub("", body)).strip()
+    body = "\n\n".join(p for p in paragraphs if not (_SQL_START.match(_TAGS.sub("", p).lstrip())
+                                                       and _HAS_FROM.search(p)))
+    return body.replace("```sql", "").replace("```", "").strip()
+
+
+def extract_analysis(text: str) -> str:
+    """The answer as plain text (block tags and stray tags removed), for memory, evals and old clients."""
+    return _PARTIAL_TAG.sub("", _TAGS.sub("", answer_source(text))).strip()
 
 
 def extract_suggestions(text: str) -> list[str]:

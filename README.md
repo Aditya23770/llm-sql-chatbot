@@ -60,8 +60,8 @@ flowchart LR
 2. **Reason.** The model looks at the schema and the most relevant table notes, then writes up to 5 queries,
    one at a time, reading each result before deciding what's next. It stops as soon as it has the data, and
    it never runs the same query twice.
-3. **Answer.** A last call writes the analysis, which streams onto the page word by word, with the table and
-   the follow-up questions.
+3. **Answer.** A last call writes the answer as typed blocks, which stream onto the page as they are written,
+   with the table, the SQL and the follow-up questions.
 
 Every query passes the **SQL guard** first: one statement, `SELECT` only, known tables and columns only,
 a row limit and a 5-second timeout, on a read-only transaction.
@@ -107,6 +107,28 @@ Redis, LLM, embeddings) and `api/` (routes), wired together in `app/container.py
 A generated hospital: **19 tables**, 1,200 patients, 100 doctors and about 53,000 rows of appointments,
 admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. Ask
 "What kind of questions can I ask you?" and it tells you what it holds.
+
+## Answers built from blocks
+
+The model labels every piece of its answer with a type, and the page lays out each type its own way:
+
+| Tag | Shown as |
+|---|---|
+| `<text>` | short paragraphs that wrap |
+| `<stats>` | the key figures, as small cards that wrap (`Label: value`, one per line) |
+| `<list>`, `<list ordered>` | bullet points, or a ranking or steps |
+| `<table>` | a comparison that scrolls sideways inside its own box |
+| `<note>` | a caveat, such as missing data or an assumption |
+
+An answer can use any number of each, in any order. The app adds one SQL block per query it actually ran,
+so the SQL shown is always the real one. Tags stream well, so each block appears while the model is still
+writing it; [`answer_blocks.py`](app/services/parsing/answer_blocks.py) reads them, checks each block with
+Pydantic and turns anything malformed into plain text. The page builds every block as elements, never as
+raw HTML from the model.
+
+Because wide content scrolls inside its own block, an answer card is never wider than the screen: on a
+phone the page only scrolls up and down, with no zooming, and on a laptop the page widens so tables have
+room.
 
 ## A start page that changes
 
