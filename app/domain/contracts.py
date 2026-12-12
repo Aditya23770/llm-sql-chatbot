@@ -99,6 +99,7 @@ class NormalizedQuery(BaseModel):
     original: str
     normalized: str
     decision: str = "allow"  # allow | reject | clarify
+    kind: str = "data"  # data | explore | chat (for allow): explore and chat are answered without querying
     message: str = ""  # user-facing text for reject/clarify (never the normalized query)
 
 

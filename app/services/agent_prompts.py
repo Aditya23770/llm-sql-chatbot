@@ -55,6 +55,40 @@ def agent_user_message(question: str, knowledge: Sequence[KnowledgeChunk] = ()) 
     return f"{section}\n\nQuestion: {question}" if section else f"Question: {question}"
 
 
+_CONVERSATION_GUIDES = {
+    "explore": (
+        "They want to know what they can do here. Introduce yourself in one sentence, then show what is worth "
+        "exploring using the tables below: for each, say in plain words what it can tell them and give one "
+        "example question. Use different angles, such as a trend, a ranking and a comparison."
+    ),
+    "chat": (
+        "Reply naturally to what they said, in one to three sentences and in your own voice. If it fits, offer "
+        "one idea worth exploring from the tables below. Don't list everything you can do."
+    ),
+}
+
+
+def conversation_system_prompt(config: PromptConfig, kind: str) -> str:
+    """For messages that need no data (explore / chat): the persona talks, nothing is queried."""
+    return _template("conversation_system.txt").safe_substitute(
+        persona=render_persona(config.persona),
+        role=config.role,
+        guide=_section("This message", _CONVERSATION_GUIDES.get(kind, _CONVERSATION_GUIDES["chat"])),
+    ).strip() + "\n"
+
+
+def conversation_user_message(message: str, table_notes: Sequence[tuple[str, str]]) -> str:
+    notes = "\n\n".join(f"[Table {name}]\n{note}" for name, note in table_notes)
+    section = _section("Tables to draw on (picked at random for this reply)", notes)
+    return f"{section}\n\nMessage: {message}" if section else f"Message: {message}"
+
+
+CONVERSATION_INSTRUCTION = (
+    "Write your reply now as typed blocks (<text>, <list>, <note>), then the <suggestions> block. "
+    "No figures from the data and no SQL."
+)
+
+
 def answer_instruction() -> str:
     return _template("answer_instruction.txt").template.strip()
 

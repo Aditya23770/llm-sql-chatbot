@@ -6,6 +6,7 @@ then executed, and the observation is fed back. After at most `max_tool_calls` s
 streamed. Progress lines and the streamed answer are written to a JobSink for the polling endpoint.
 """
 
+import asyncio
 import json
 import logging
 import random
@@ -21,7 +22,7 @@ from app.domain.contracts import (
     SqlBlock,
     SqlQueryUsed,
 )
-from app.domain.entities import Completion, ModelConfig, RuntimeConfig
+from app.domain.entities import Completion, DatabaseSchema, ModelConfig, RuntimeConfig, Table
 from app.domain.ports import (
     ConfigRepository,
     ConversationMemory,
@@ -32,14 +33,18 @@ from app.domain.ports import (
 )
 from app.services.agent_prompts import (
     ANSWER_INSTRUCTION,
+    CONVERSATION_INSTRUCTION,
     agent_system_prompt,
     agent_user_message,
+    conversation_system_prompt,
+    conversation_user_message,
     normalizer_prompt,
     normalizer_user_message,
 )
 from app.services.agent_protocol import answer_source, extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
 from app.services.parsing.answer_blocks import parse_blocks
+from app.services.prompting.prompt_builder import PromptBuilder
 from app.services.sql_rule_engine import SqlRuleEngine
 
 logger = logging.getLogger(__name__)
@@ -59,10 +64,18 @@ _GENERIC_STEPS = [
 ]
 _MODEL_SAMPLE_ROWS = 5  # rows from a display query fed back to the model (the user sees up to the full cap)
 _STREAM_FLUSH_CHARS = 40
+# Queries were tried but none returned data: say what could not be found, without figures.
 _NO_DATA_NOTE = (
     "No query returned data for this question. Do not state any figures. Say plainly what you could not find, "
     "and ask one short question that would help, then give the suggestions block."
 )
+# The model decided no data was needed: reply naturally, never "no data was found".
+_NO_QUERY_NOTE = (
+    "No data was needed for this message. Reply naturally in your own voice, do not state figures from the "
+    "data, and do not say that nothing was found or that no query ran. Then give the suggestions block."
+)
+_CONVERSATION_TABLES = 3  # tables picked at random to ground explore / chat replies
+_CONVERSATION_STATUS = {"explore": "Picking a few things worth exploring", "chat": "Thinking about that"}
 def _sql_key(sql: str) -> str:
     """Whitespace-, case- and semicolon-insensitive form of a query, used to spot repeats."""
     return " ".join(sql.strip().rstrip(";").split()).lower()
@@ -98,6 +111,7 @@ class AgentService:
         max_tool_calls: int = 5,
         result_row_cap: int = 50,
         memory_window: int = 2,
+        rng: random.Random | None = None,
     ) -> None:
         self._llm = llm
         self._schema = schema_repository
@@ -110,6 +124,7 @@ class AgentService:
         self._max_calls = max_tool_calls
         self._row_cap = result_row_cap
         self._window = memory_window
+        self._rng = rng or random.Random()
 
     async def run(self, question: str, session_id: str = "", sink: JobSink | None = None) -> AgentAnswer:
         sink = sink or JobSink()
@@ -132,6 +147,13 @@ class AgentService:
             reply = normalized.message or "I can only answer questions about this data."
             answer = _with_blocks(AgentAnswer(reply=reply, usage=usage.report(started)))
             await self._remember(session_id, question, "", answer.reply or "")
+            await self._finish(sink, question, answer)
+            return answer
+
+        if normalized.kind in ("explore", "chat"):
+            answer = await self._converse(normalized.normalized, normalized.kind, config, sink, usage)
+            answer = _with_blocks(answer.model_copy(update={"usage": usage.report(started)}))
+            await self._remember(session_id, question, "", answer.analysis)
             await self._finish(sink, question, answer)
             return answer
 
@@ -160,6 +182,42 @@ class AgentService:
         usage.add("normalize", started, completion)
         return _parse_normalized(question, completion.text)
 
+    # -- Conversation (explore / chat: nothing is queried) -----------------------------------------
+
+    async def _converse(self, message: str, kind: str, config: RuntimeConfig, sink: JobSink,
+                        usage: "_Usage") -> AgentAnswer:
+        await sink.progress(_CONVERSATION_STATUS.get(kind, _CONVERSATION_STATUS["chat"]))
+        schema = await self._schema.get_schema()
+        tables = self.pick_tables(schema, _CONVERSATION_TABLES)
+        started = time.perf_counter()
+        notes = await asyncio.gather(*(self._table_note(table) for table in tables))
+        usage.add("retrieve", started)
+        messages = [
+            {"role": "system", "content": conversation_system_prompt(config.prompt, kind)},
+            {"role": "user", "content": conversation_user_message(message, list(zip(
+                [t.name for t in tables], notes, strict=True)))},
+        ]
+        analysis, suggestions, blocks = await self._stream_answer(messages, config.model, sink, usage,
+                                                                  instruction=CONVERSATION_INSTRUCTION)
+        return AgentAnswer(analysis=analysis, blocks=blocks, suggestions=suggestions, model=config.model.name)
+
+    def pick_tables(self, schema: DatabaseSchema, count: int) -> list[Table]:
+        """A different handful of tables each time, so replies to "what can you do?" never read the same."""
+        tables = list(schema.tables)
+        return self._rng.sample(tables, min(count, len(tables)))
+
+    async def _table_note(self, table: Table) -> str:
+        """The table's note from the knowledge base (the RAG index), else its columns from the live schema."""
+        if self._kb is not None:
+            try:
+                chunks = await self._kb.search(f"Table {table.name}", 3)
+            except Exception:  # retrieval is best effort; the schema is always there
+                chunks = []
+            for chunk in chunks:
+                if table.name.lower() in chunk.heading.lower():
+                    return chunk.content[:1200]
+        return PromptBuilder().render_schema(DatabaseSchema((table,)))[:1200]
+
     # -- Stage 2 -----------------------------------------------------------------------------------
 
     async def _reason(self, normalized: str, config: RuntimeConfig, sink: JobSink, usage: "_Usage") -> AgentAnswer:
@@ -181,6 +239,7 @@ class AgentService:
         model_name = model.name
         guard = SQLGuard(max_rows=self._row_cap)
         seen_sql: set[str] = set()
+        attempted_sql = False
 
         for step in range(self._max_calls):
             completion = await self._gather_turn(messages, model, usage)
@@ -203,6 +262,7 @@ class AgentService:
             if key in seen_sql and queries:  # the model is repeating itself: it already has this result, so answer
                 break
             seen_sql.add(key)
+            attempted_sql = True
             usage.tool_calls += 1
             observation, cols, rows, trunc = await self._run_sql(action.sql, guard, usage)
             messages.append({"role": "user", "content": observation})
@@ -212,7 +272,10 @@ class AgentService:
                     display_columns, display_rows, truncated = cols, rows, trunc
 
         if not queries:
-            messages.append({"role": "user", "content": _NO_DATA_NOTE})
+            # Only a deliberate <ready/> with no query attempt means "no data needed"; a stall or failed
+            # queries on a data question still must not invent figures.
+            no_data_needed = not attempted_sql and not usage.stalled
+            messages.append({"role": "user", "content": _NO_QUERY_NOTE if no_data_needed else _NO_DATA_NOTE})
         analysis, suggestions, blocks = await self._stream_answer(messages, model, sink, usage)
         return AgentAnswer(
             analysis=analysis,
@@ -265,8 +328,9 @@ class AgentService:
     def _fetch_observation(self, topic: str) -> str:
         return (f"(No extra detail available for '{topic}'. Use the schema already given.)")
 
-    async def _stream_answer(self, messages: list[dict], model: ModelConfig, sink: JobSink, usage: "_Usage"):
-        messages.append({"role": "user", "content": ANSWER_INSTRUCTION})
+    async def _stream_answer(self, messages: list[dict], model: ModelConfig, sink: JobSink, usage: "_Usage",
+                             instruction: str = ANSWER_INSTRUCTION):
+        messages.append({"role": "user", "content": instruction})
         full, buffer, first = "", "", True
         started = time.perf_counter()
         async for piece in self._llm.stream_messages(
@@ -317,9 +381,12 @@ def _parse_normalized(question: str, text: str) -> NormalizedQuery:
     decision = _tag(text, "decision").lower() or "allow"
     if decision not in ("allow", "reject", "clarify"):
         decision = "allow"
+    kind = _tag(text, "kind").lower() or "data"
+    if kind not in ("data", "explore", "chat"):
+        kind = "data"  # unsure means look it up: a wrong "chat" would skip real data
     normalized = _tag(text, "normalized") or question
     message = _tag(text, "message")
-    return NormalizedQuery(original=question, normalized=normalized, decision=decision, message=message)
+    return NormalizedQuery(original=question, normalized=normalized, decision=decision, kind=kind, message=message)
 
 
 def _tag(text: str, name: str) -> str:
