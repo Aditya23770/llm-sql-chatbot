@@ -1,6 +1,7 @@
 # Keep the serverless bundle small: only app/, config/, data/, db/, public/ and the manifests are needed.
 tests/
-benchmarks/
+benchmarks/*
+!benchmarks/healthcare_questions.json
 inference/
 scripts/
 .github/

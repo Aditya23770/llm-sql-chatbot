@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     memory_window_turns: int = 3  # last N (question, sql, analysis) exchanges fed to the pipeline
     memory_ttl_seconds: int = 1_800  # idle session memory self-expires after this
     job_ttl_seconds: int = 300  # polling job record lifetime
+    # Evals: when on, GET /api/eval/reference/{id} runs the reference SQL of one checked-in benchmark question
+    # (never user SQL), so the eval script can grade answers without database credentials. Off in production.
+    eval_reference_enabled: bool = False
+    eval_questions_path: Path = PROJECT_ROOT / "benchmarks" / "healthcare_questions.json"
 
     # API protection
     admin_token: str = ""  # enables POST /api/admin/* when set; send it as the X-Admin-Token header
@@ -68,7 +72,7 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
 
-    @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path")
+    @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path", "eval_questions_path")
     @classmethod
     def _relative_to_project(cls, value: Path) -> Path:
         # SCHEMA_HINTS_PATH=data/x.json means the same file locally and on Vercel.

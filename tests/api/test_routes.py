@@ -143,3 +143,8 @@ def test_datamap_lists_tables_without_join_notes():
     names = {t["name"] for t in tables}
     assert {"patients", "doctors", "appointments"} <= names
     assert all("Joins:" not in t["description"] for t in tables)
+
+
+def test_eval_reference_is_off_unless_enabled():
+    with make_client() as client:
+        assert client.get("/api/eval/reference/h01").status_code == 404
