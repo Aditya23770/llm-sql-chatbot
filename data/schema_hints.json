@@ -1,0 +1,12 @@
+[
+  {"table": "customers", "column": "name", "description": "full name; use ILIKE '%text%' for partial matches", "example_values": ["Aisha Khan", "Rohan Sharma"]},
+  {"table": "customers", "column": "gender", "description": "Male or Female", "example_values": ["Male", "Female"]},
+  {"table": "customers", "column": "location", "description": "city the customer lives in", "example_values": ["Mumbai", "Delhi", "Bangalore"]},
+  {"table": "customers", "column": "signup_date", "description": "date the customer joined"},
+  {"table": "products", "column": "category", "description": "product category", "example_values": ["Audio", "Chargers", "Cases", "Cables"]},
+  {"table": "products", "column": "price", "description": "unit price in INR"},
+  {"table": "orders", "column": "customer_id", "description": "references customers.customer_id"},
+  {"table": "orders", "column": "product_id", "description": "references products.product_id"},
+  {"table": "orders", "column": "status", "description": "order state", "example_values": ["delivered", "shipped", "cancelled"]},
+  {"table": "orders", "column": "order_date", "description": "date the order was placed"}
+]

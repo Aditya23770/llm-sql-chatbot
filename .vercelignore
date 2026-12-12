@@ -1,0 +1,11 @@
+# Keep the serverless bundle small: only app/, config/, data/, db/, public/ and the manifests are needed.
+tests/
+benchmarks/
+inference/
+scripts/
+.github/
+.claude/
+CLAUDE.md
+.mcp.json
+*.md
+!README.md

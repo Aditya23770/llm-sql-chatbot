@@ -1,0 +1,20 @@
+[project]
+name = "llm-sql-chatbot"
+version = "2.0.0"
+description = "Data-Whisperer: ask a Postgres database questions in plain English, answered by a self-hostable open-weight model."
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "SIM", "UP"]
+ignore = ["B008"]  # FastAPI's Depends() in parameter defaults is the framework's documented pattern

@@ -4,7 +4,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.exceptions import DatabaseUnavailableError, QueryExecutionError
@@ -20,19 +20,24 @@ class PostgresQueryExecutor(QueryExecutor):
 
     async def fetch(self, sql: str, max_rows: int) -> tuple[list[str], list[dict[str, Any]]]:
         try:
-            async with self._engine.connect() as conn:
-                async with conn.begin():
-                    await conn.execute(text("SET TRANSACTION READ ONLY"))
-                    await conn.execute(text(f"SET LOCAL statement_timeout = {self._timeout_ms}"))
-                    result = await conn.execute(text(sql))
-                    columns = list(result.keys())
-                    rows = [{k: _jsonable(v) for k, v in row.items()} for row in result.mappings().fetchmany(max_rows)]
-                    await conn.rollback()
-        except OperationalError as exc:
+            async with self._engine.connect() as conn, conn.begin():
+                await conn.execute(text("SET TRANSACTION READ ONLY"))
+                await conn.execute(text(f"SET LOCAL statement_timeout = {self._timeout_ms}"))
+                result = await conn.execute(text(sql))
+                columns = list(result.keys())
+                rows = [{k: _jsonable(v) for k, v in row.items()} for row in result.mappings().fetchmany(max_rows)]
+                await conn.rollback()
+        except OSError as exc:
             raise DatabaseUnavailableError("The database could not be reached.") from exc
-        except (DBAPIError, SQLAlchemyError) as exc:
-            message = str(getattr(exc, "orig", exc)).splitlines()[0]
+        except DBAPIError as exc:
+            message = str(exc.orig).splitlines()[0] if exc.orig else str(exc)
+            if "statement timeout" in message:
+                raise QueryExecutionError("The query took too long and was stopped.") from exc
+            if exc.connection_invalidated or isinstance(exc.orig, OSError):
+                raise DatabaseUnavailableError("The database could not be reached.") from exc
             raise QueryExecutionError(f"The database rejected the query: {message}") from exc
+        except SQLAlchemyError as exc:
+            raise QueryExecutionError(f"The database rejected the query: {exc}") from exc
         return columns, rows
 
     async def aclose(self) -> None:
