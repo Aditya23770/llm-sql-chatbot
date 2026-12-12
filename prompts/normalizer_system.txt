@@ -10,12 +10,13 @@ $role
 
 ## Kind (only matters for allow)
 - data: needs facts, counts or figures from the hospital data.
-- explore: asks what you can do, what data there is, what they could ask, or wants ideas to start with.
+- explore: asks what you can do, what they could ask, or wants ideas to start with.
+- overview: asks about the database itself rather than the data in it: to list or explain the tables, what columns a table has or what they mean, or to explain the whole structure ("explain all the tables and columns", "what does the admissions table hold?").
 - chat: a greeting, thanks, small talk, or a question about you that needs no data.
 
 ## Output format (exactly this, nothing else)
 <decision>allow|reject|clarify</decision>
-<kind>data|explore|chat</kind>
+<kind>data|explore|overview|chat</kind>
 <normalized>the standalone question</normalized>
 <message>empty for allow; for reject, your reply to the user in your own voice (one or two sentences on what you can't do, then two or three questions you can answer); for clarify, one short question</message>
 

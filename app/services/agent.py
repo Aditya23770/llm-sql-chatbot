@@ -12,6 +12,7 @@ import logging
 import random
 import re
 import time
+from dataclasses import replace
 from typing import Any
 
 from app.core.exceptions import SQLGenerationError, UnsafeSQLError
@@ -34,12 +35,17 @@ from app.domain.ports import (
 from app.services.agent_prompts import (
     ANSWER_INSTRUCTION,
     CONVERSATION_INSTRUCTION,
+    OVERVIEW_INSTRUCTION,
     agent_system_prompt,
     agent_user_message,
     conversation_system_prompt,
     conversation_user_message,
     normalizer_prompt,
     normalizer_user_message,
+    overview_notes_message,
+    overview_system_prompt,
+    overview_user_message,
+    render_catalog,
 )
 from app.services.agent_protocol import answer_source, extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
@@ -75,7 +81,19 @@ _NO_QUERY_NOTE = (
     "data, and do not say that nothing was found or that no query ran. Then give the suggestions block."
 )
 _CONVERSATION_TABLES = 3  # tables picked at random to ground explore / chat replies
-_CONVERSATION_STATUS = {"explore": "Picking a few things worth exploring", "chat": "Thinking about that"}
+_CONVERSATION_STATUS = {
+    "explore": "Picking a few things worth exploring",
+    "chat": "Thinking about that",
+    "overview": "Gathering every table and column",
+}
+_CONVERSATION_KINDS = ("explore", "chat", "overview")
+# A full tour of the schema runs longer than an ordinary answer, so it gets a bigger output budget.
+_OVERVIEW_FETCH_TURNS = 2   # lookups the model may make for detailed table notes before it explains
+_OVERVIEW_NOTE_CHARS = 1500  # per table, so all 19 notes still fit comfortably
+_NOTHING_NEW_NOTE = "(You already have the detail for those tables. Explain now.)"
+_OVERVIEW_MAX_TOKENS = 4096
+_OVERVIEW_TIMEOUT_SECONDS = 120.0
+_WHOLE_SCHEMA_WORDS = re.compile(r"\b(all|every|each|whole|entire|full|complete)\b", re.IGNORECASE)
 def _sql_key(sql: str) -> str:
     """Whitespace-, case- and semicolon-insensitive form of a query, used to spot repeats."""
     return " ".join(sql.strip().rstrip(";").split()).lower()
@@ -150,8 +168,8 @@ class AgentService:
             await self._finish(sink, question, answer)
             return answer
 
-        if normalized.kind in ("explore", "chat"):
-            answer = await self._converse(normalized.normalized, normalized.kind, config, sink, usage)
+        if normalized.kind in _CONVERSATION_KINDS:
+            answer = await self._converse(normalized.normalized, normalized.kind, config, sink, usage, memory)
             answer = _with_blocks(answer.model_copy(update={"usage": usage.report(started)}))
             await self._remember(session_id, question, "", answer.analysis)
             await self._finish(sink, question, answer)
@@ -185,28 +203,114 @@ class AgentService:
     # -- Conversation (explore / chat: nothing is queried) -----------------------------------------
 
     async def _converse(self, message: str, kind: str, config: RuntimeConfig, sink: JobSink,
-                        usage: "_Usage") -> AgentAnswer:
+                        usage: "_Usage", memory: list[MemoryTurn] | None = None) -> AgentAnswer:
         await sink.progress(_CONVERSATION_STATUS.get(kind, _CONVERSATION_STATUS["chat"]))
         schema = await self._schema.get_schema()
-        tables = self.pick_tables(schema, _CONVERSATION_TABLES)
+        if kind == "overview":
+            return await self._tour(message, schema, config, sink, usage)
+        memory = memory or []
+        # Mid-conversation, "what can you do?" builds on what they already asked; a newcomer gets the tour.
+        followup = kind == "explore" and bool(memory)
+        guide = "explore_followup" if followup else kind
         started = time.perf_counter()
+        related = await self.related_tables(schema, memory) if followup else []
+        tables = self.pick_tables(schema, _CONVERSATION_TABLES, prefer=related)
         notes = await asyncio.gather(*(self._table_note(table) for table in tables))
         usage.add("retrieve", started)
         messages = [
-            {"role": "system", "content": conversation_system_prompt(config.prompt, kind)},
+            {"role": "system", "content": conversation_system_prompt(config.prompt, guide)},
             {"role": "user", "content": conversation_user_message(message, list(zip(
-                [t.name for t in tables], notes, strict=True)))},
+                [t.name for t in tables], notes, strict=True)), memory=memory, related=bool(related))},
         ]
         analysis, suggestions, blocks = await self._stream_answer(messages, config.model, sink, usage,
                                                                   instruction=CONVERSATION_INSTRUCTION)
         return AgentAnswer(analysis=analysis, blocks=blocks, suggestions=suggestions, model=config.model.name)
 
-    def pick_tables(self, schema: DatabaseSchema, count: int) -> list[Table]:
-        """A different handful of tables each time, so replies to "what can you do?" never read the same."""
-        tables = list(schema.tables)
-        return self._rng.sample(tables, min(count, len(tables)))
+    async def _tour(self, message: str, schema: DatabaseSchema, config: RuntimeConfig, sink: JobSink,
+                    usage: "_Usage") -> AgentAnswer:
+        """A question about the tables and columns themselves (not the data in them). The model sees a short
+        catalog of every table and its column names, then decides whether it needs the detailed notes from
+        the knowledge base (column meanings, example values) and for which tables, before it explains."""
+        model = config.model
+        messages = [
+            {"role": "system", "content": overview_system_prompt(config.prompt)},
+            {"role": "user", "content": overview_user_message(message, render_catalog(schema))},
+        ]
+        by_name = {t.name.lower(): t for t in schema.tables}
+        fetched: set[str] = set()
+        for step in range(_OVERVIEW_FETCH_TURNS):
+            completion = await self._gather_turn(messages, model, usage)
+            if completion is None:
+                break
+            messages.append({"role": "assistant", "content": completion.text})
+            action = parse_action(completion.text)
+            await sink.progress(_safe_status(action.status, step))
+            if action.kind != "fetch":
+                break
+            wanted = self.fetch_targets(action.fetch, schema) or []
+            wanted = [t for t in wanted if t.name.lower() not in fetched]
+            if not wanted:
+                messages.append({"role": "user", "content": _NOTHING_NEW_NOTE})
+                break
+            started = time.perf_counter()
+            notes = await asyncio.gather(*(self._table_note(table, limit=_OVERVIEW_NOTE_CHARS) for table in wanted))
+            usage.add("retrieve", started)
+            usage.knowledge_chunks += len(wanted)
+            fetched.update(t.name.lower() for t in wanted)
+            messages.append({"role": "user", "content": overview_notes_message(
+                [(t.name, note) for t, note in zip(wanted, notes, strict=True)])})
+            if len(fetched) >= len(by_name):
+                break
+        model = replace(model, answer=replace(
+            model.answer,
+            max_tokens=max(model.answer.max_tokens, _OVERVIEW_MAX_TOKENS),
+            timeout_seconds=max(model.answer.timeout_seconds or 0, _OVERVIEW_TIMEOUT_SECONDS),
+        ))
+        analysis, suggestions, blocks = await self._stream_answer(messages, model, sink, usage,
+                                                                  instruction=OVERVIEW_INSTRUCTION)
+        return AgentAnswer(analysis=analysis, blocks=blocks, suggestions=suggestions, model=config.model.name)
 
-    async def _table_note(self, table: Table) -> str:
+    @staticmethod
+    def fetch_targets(request: str, schema: DatabaseSchema) -> list[Table]:
+        """Which tables a <fetch> asks for: "all" (or every, everything) means every table; otherwise the
+        tables it names, matched loosely (spaces for underscores, singular forms)."""
+        tables = list(schema.tables)
+        if _WHOLE_SCHEMA_WORDS.search(request) or "everything" in request.lower():
+            return tables
+        text = f" {re.sub(r'[^a-z0-9]+', ' ', request.lower())} "
+        return [t for t in tables if any(f" {form} " in text for form in _table_forms(t.name))]
+
+    def pick_tables(self, schema: DatabaseSchema, count: int, prefer: list[Table] | None = None) -> list[Table]:
+        """A different handful of tables each time, so replies to "what can you do?" never read the same.
+        Tables in `prefer` (related to what they already asked) come first, leaving room for one fresh angle."""
+        tables = list(schema.tables)
+        count = min(count, len(tables))
+        chosen = list((prefer or [])[: max(count - 1, 0)])
+        rest = [t for t in tables if t not in chosen]
+        return chosen + self._rng.sample(rest, count - len(chosen))
+
+    async def related_tables(self, schema: DatabaseSchema, memory: list[MemoryTurn]) -> list[Table]:
+        """Tables the earlier questions touched, read from their queries, else found through the knowledge base."""
+        by_name = {t.name.lower(): t for t in schema.tables}
+        found: list[Table] = []
+        for turn in reversed(memory):
+            for word in re.findall(r"[a-z_][a-z0-9_]*", turn.sql.lower()):
+                table = by_name.get(word)
+                if table is not None and table not in found:
+                    found.append(table)
+        if found or self._kb is None:
+            return found
+        try:
+            chunks = await self._kb.search(" ".join(t.question for t in memory), 4)
+        except Exception:  # retrieval is best effort
+            return []
+        for chunk in chunks:
+            for name, table in by_name.items():
+                if name in chunk.heading.lower() and table not in found:
+                    found.append(table)
+        return found
+
+    async def _table_note(self, table: Table, limit: int = 1200) -> str:
         """The table's note from the knowledge base (the RAG index), else its columns from the live schema."""
         if self._kb is not None:
             try:
@@ -215,8 +319,8 @@ class AgentService:
                 chunks = []
             for chunk in chunks:
                 if table.name.lower() in chunk.heading.lower():
-                    return chunk.content[:1200]
-        return PromptBuilder().render_schema(DatabaseSchema((table,)))[:1200]
+                    return chunk.content[:limit]
+        return PromptBuilder().render_schema(DatabaseSchema((table,)))[:limit]
 
     # -- Stage 2 -----------------------------------------------------------------------------------
 
@@ -254,7 +358,9 @@ class AgentService:
             if action.kind == "ready":
                 break
             if action.kind == "fetch":
-                messages.append({"role": "user", "content": self._fetch_observation(action.fetch)})
+                started = time.perf_counter()
+                messages.append({"role": "user", "content": await self._fetch_observation(action.fetch, schema)})
+                usage.add("retrieve", started)
                 continue
 
             # action.kind == "sql"
@@ -325,8 +431,22 @@ class AgentService:
         observation = _format_observation(columns, rows, truncated)
         return observation, columns, rows, truncated
 
-    def _fetch_observation(self, topic: str) -> str:
-        return (f"(No extra detail available for '{topic}'. Use the schema already given.)")
+    async def _fetch_observation(self, topic: str, schema: DatabaseSchema) -> str:
+        """The lookup tool for the data agent: detailed notes (column meanings, typical values) for the tables
+        it names, or for every table on "all"; any other topic is searched in the knowledge base."""
+        tables = self.fetch_targets(topic, schema)
+        if tables:
+            notes = await asyncio.gather(*(self._table_note(t, limit=_OVERVIEW_NOTE_CHARS) for t in tables))
+            return overview_notes_message([(t.name, note) for t, note in zip(tables, notes, strict=True)])
+        if self._kb is not None:
+            try:
+                chunks = await self._kb.search(topic, max(self._top_k, 4))
+            except Exception:  # retrieval is best effort
+                chunks = []
+            if chunks:
+                body = "\n\n".join(f"[{c.heading}]\n{c.content[:_OVERVIEW_NOTE_CHARS]}" for c in chunks)
+                return f"## Notes found for '{topic}'\n{body}"
+        return f"(No extra detail available for '{topic}'. Use the schema already given.)"
 
     async def _stream_answer(self, messages: list[dict], model: ModelConfig, sink: JobSink, usage: "_Usage",
                              instruction: str = ANSWER_INSTRUCTION):
@@ -382,11 +502,22 @@ def _parse_normalized(question: str, text: str) -> NormalizedQuery:
     if decision not in ("allow", "reject", "clarify"):
         decision = "allow"
     kind = _tag(text, "kind").lower() or "data"
-    if kind not in ("data", "explore", "chat"):
+    if kind not in ("data", *_CONVERSATION_KINDS):
         kind = "data"  # unsure means look it up: a wrong "chat" would skip real data
     normalized = _tag(text, "normalized") or question
     message = _tag(text, "message")
     return NormalizedQuery(original=question, normalized=normalized, decision=decision, kind=kind, message=message)
+
+
+def _table_forms(name: str) -> set[str]:
+    """How a table might be named in a message: appointment_diagnoses, appointment diagnoses, singular."""
+    spaced = name.lower().replace("_", " ")
+    forms = {spaced}
+    if spaced.endswith("ies"):
+        forms.add(spaced[:-3] + "y")
+    elif spaced.endswith("s"):
+        forms.add(spaced[:-1])
+    return forms
 
 
 def _tag(text: str, name: str) -> str:

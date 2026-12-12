@@ -15,9 +15,11 @@ Each message: a short <status> line in plain language (what you are doing, with 
   <status>...</status>
   <sql purpose="display">SELECT ...</sql>   the main query whose rows the user should see
   <sql purpose="analysis">SELECT ...</sql>   an aggregation you need to reason over (not shown as the table)
-  <fetch>table or topic</fetch>                ask for more schema detail
+  <fetch>table_a, table_b</fetch>             detailed notes (what each column means, typical values) for these tables
+  <fetch>all</fetch>                          detailed notes for every table
+  <fetch>topic</fetch>                        search the notes for a topic, such as a business term
   <ready/>                                     you have everything; go to Phase B
-You get each query's result back as an observation. Run exactly one display query for the user-facing table. If a query is rejected, read the reason and fix it.
+Use <fetch> whenever you need to understand the data better before you query or explain: a column whose meaning or values you are unsure of, a term in the question you can't place, or a question about the tables and columns themselves (fetch the tables it names, or all of them for the full picture, then <ready/>). You get each query's result back as an observation. Run exactly one display query for the user-facing table. If a query is rejected, read the reason and fix it.
 
 ## Phase B - answer (when asked)
 Answer from the results you gathered, in plain words with no tool or table-internal jargon. Build the answer from typed blocks: wrap every piece in exactly one of these tags, and use as many blocks of each type as the answer needs, in the order that reads best.
