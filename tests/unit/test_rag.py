@@ -2,33 +2,61 @@ import httpx
 import pytest
 
 from app.core.exceptions import LLMUnavailableError
+<<<<<<< HEAD
+from app.domain.contracts import SchemaRules
+from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
+from app.infrastructure.rag.indexer import KB_DIR, collect_schema_chunks
+=======
 from app.infrastructure.rag.embedder import FastEmbedEmbedder, OpenAICompatibleEmbedder, to_pgvector
 from app.infrastructure.rag.indexer import KB_DIR, chunk_markdown, collect_chunks
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
 from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 
+_RULES = {
+    "schema": "healthcare",
+    "tables": {
+        "appointments": {
+            "description": "Outpatient consultations.",
+            "columns": {
+                "appointment_id": {"data_type": "integer", "kind": "numeric", "nullable": False,
+                                   "description": "appointment id"},
+                "status": {"data_type": "text", "kind": "text", "nullable": False,
+                           "description": "visit status", "examples": ["completed", "cancelled"],
+                           "allowed_values": ["scheduled", "completed", "cancelled", "no_show"]},
+            },
+        },
+        "patient_insurance": {
+            "description": "Policies.",
+            "columns": {
+                "coverage_percent": {"data_type": "smallint", "kind": "numeric", "nullable": False,
+                                     "description": "insurer share", "min": 0, "max": 100},
+            },
+        },
+    },
+}
 
-def test_chunks_follow_headings_and_keep_the_title():
-    md = "# Guide\nintro\n## Setup\nstep one\n\nstep two\n## Usage\nrun it\n"
-    chunks = chunk_markdown("guide.md", md)
-    assert [(c.heading, c.content) for c in chunks] == [
-        ("Guide", "intro"), ("Guide: Setup", "step one\n\nstep two"), ("Guide: Usage", "run it"),
-    ]
+
+def test_schema_chunks_are_one_per_table_and_enriched():
+    chunks = collect_schema_chunks(SchemaRules.model_validate(_RULES))
+    assert [c.heading for c in chunks] == ["Table appointments", "Table patient_insurance"]
+    assert all(c.source == "healthcare schema" for c in chunks)
+    appts = chunks[0].content
+    assert "Table appointments — Outpatient consultations." in appts
+    assert "status (text, not null)" in appts
+    assert "allowed: scheduled, completed, cancelled, no_show" in appts
+    assert "range 0..100" in chunks[1].content
 
 
-def test_long_sections_are_split_on_paragraphs():
-    md = "# T\n" + "\n\n".join(["word " * 60] * 10)
-    chunks = chunk_markdown("t.md", md, max_chars=700)
-    assert len(chunks) > 1 and all(len(c.content) <= 700 for c in chunks)
+def test_schema_chunks_cover_every_table_in_the_real_rules():
+    from app.core.config import PROJECT_ROOT
+
+    rules = SchemaRules.from_file(PROJECT_ROOT / "data" / "healthcare_schema_rules.json")
+    chunks = collect_schema_chunks(rules)
+    assert len(chunks) == len(rules.tables)
+    assert all(c.content.strip() and c.heading.startswith("Table ") for c in chunks)
 
 
-def test_every_knowledge_base_file_is_indexed():
-    chunks = collect_chunks()
-    files = {p.name for p in KB_DIR.glob("*.md")}
-    assert files and {c.source for c in chunks} == files
-    assert all(c.content.strip() for c in chunks)
-
-
-def test_knowledge_base_holds_no_secrets():
+def test_knowledge_base_docs_hold_no_secrets():
     import re
 
     pattern = re.compile(r"(postgres(ql)?://[^\s:]+:[^\s@]+@|sk-[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|tgp_v1_)")

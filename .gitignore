@@ -44,10 +44,15 @@ logs/
 
 # Added by code-review-graph
 .code-review-graph/
+local_files/
+.env
 
-# Local Claude Code settings
+# Claude Code local settings
 .claude/
 
+<<<<<<< HEAD
+=======
 # Local MCP config (kept on your machine, not in the repo)
 .mcp.json
 CLAUDE.md
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239

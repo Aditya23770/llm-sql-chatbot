@@ -1,0 +1,1326 @@
+{
+  "schema": "healthcare",
+  "tables": {
+    "admissions": {
+      "description": "Inpatient stays. Joins: admissions.patient_id = patients.patient_id; admissions.ward_id = wards.ward_id; admissions.attending_doctor_id = doctors.doctor_id.",
+      "columns": {
+        "admission_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "inpatient admission id; joins to invoices.admission_id and vitals_log.admission_id",
+          "examples": []
+        },
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patients.patient_id",
+          "examples": []
+        },
+        "ward_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to wards.ward_id",
+          "examples": []
+        },
+        "attending_doctor_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "doctor in charge; joins to doctors.doctor_id",
+          "examples": []
+        },
+        "admitted_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": false,
+          "description": "admission time",
+          "examples": []
+        },
+        "discharged_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": true,
+          "description": "discharge time; NULL means the patient is still admitted",
+          "examples": []
+        },
+        "admission_reason": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "main reason for admission",
+          "examples": [
+            "Pneumonia",
+            "Dengue fever"
+          ]
+        },
+        "discharge_status": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": true,
+          "description": "recovered, referred or left_against_advice; NULL while admitted",
+          "examples": [
+            "recovered",
+            "referred",
+            "left_against_advice"
+          ],
+          "allowed_values": [
+            "recovered",
+            "referred",
+            "left_against_advice"
+          ]
+        }
+      }
+    },
+    "appointment_diagnoses": {
+      "description": "Diagnoses recorded at completed appointments. Joins: appointment_diagnoses.appointment_id = appointments.appointment_id; appointment_diagnoses.code = diagnosis_codes.code.",
+      "columns": {
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to appointments.appointment_id; only completed appointments have diagnoses",
+          "examples": []
+        },
+        "code": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "joins to diagnosis_codes.code",
+          "examples": []
+        },
+        "is_primary": {
+          "data_type": "boolean",
+          "kind": "boolean",
+          "nullable": false,
+          "description": "true for the main diagnosis of the visit",
+          "examples": [
+            "true",
+            "false"
+          ],
+          "allowed_values": [
+            true,
+            false
+          ]
+        }
+      }
+    },
+    "appointments": {
+      "description": "Outpatient consultations, both past and upcoming. Joins: appointments.patient_id = patients.patient_id; appointments.doctor_id = doctors.doctor_id.",
+      "columns": {
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "appointment id; joins to appointment_diagnoses, prescriptions, lab_orders, invoices, vitals_log",
+          "examples": []
+        },
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patients.patient_id",
+          "examples": []
+        },
+        "doctor_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to doctors.doctor_id",
+          "examples": []
+        },
+        "scheduled_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": false,
+          "description": "date and time of the consultation; future rows are upcoming appointments",
+          "examples": []
+        },
+        "duration_minutes": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "booked length in minutes",
+          "examples": [
+            "15",
+            "30"
+          ]
+        },
+        "visit_type": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "new, follow_up, emergency or teleconsult",
+          "examples": [
+            "new",
+            "follow_up",
+            "emergency",
+            "teleconsult"
+          ],
+          "allowed_values": [
+            "new",
+            "follow_up",
+            "emergency",
+            "teleconsult"
+          ]
+        },
+        "status": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "scheduled (upcoming), completed, cancelled or no_show",
+          "examples": [
+            "completed",
+            "cancelled",
+            "no_show",
+            "scheduled"
+          ],
+          "allowed_values": [
+            "scheduled",
+            "completed",
+            "cancelled",
+            "no_show"
+          ]
+        },
+        "reason": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "reason for the visit as written at booking",
+          "examples": [
+            "Type 2 diabetes mellitus",
+            "Follow-up: Essential hypertension"
+          ]
+        }
+      }
+    },
+    "departments": {
+      "description": "The hospital's clinical units (e.g. Cardiology).",
+      "columns": {
+        "department_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "department id; departments are the hospital's clinical units",
+          "examples": []
+        },
+        "name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "department name",
+          "examples": [
+            "Cardiology",
+            "Orthopaedics",
+            "General Medicine"
+          ]
+        },
+        "floor": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "floor of the building, 0 is ground floor",
+          "examples": [
+            "0",
+            "3"
+          ]
+        },
+        "phone_extension": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "internal phone extension",
+          "examples": [
+            "2020"
+          ]
+        }
+      }
+    },
+    "diagnosis_codes": {
+      "description": "ICD-10-style diagnosis reference list.",
+      "columns": {
+        "code": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "ICD-10 style diagnosis code",
+          "examples": [
+            "E11",
+            "I10",
+            "A90"
+          ]
+        },
+        "description": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "diagnosis name",
+          "examples": [
+            "Type 2 diabetes mellitus",
+            "Dengue fever"
+          ]
+        },
+        "category": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "body system or group",
+          "examples": [
+            "Circulatory",
+            "Infectious",
+            "Endocrine"
+          ]
+        }
+      }
+    },
+    "doctor_schedules": {
+      "description": "Each doctor's recurring weekly clinic shifts. Joins: doctor_schedules.doctor_id = doctors.doctor_id.",
+      "columns": {
+        "schedule_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "schedule row id",
+          "examples": []
+        },
+        "doctor_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to doctors.doctor_id",
+          "examples": []
+        },
+        "weekday": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "ISO weekday: 1 = Monday ... 7 = Sunday",
+          "examples": [
+            "1",
+            "6"
+          ],
+          "min": 1,
+          "max": 7
+        },
+        "start_time": {
+          "data_type": "time without time zone",
+          "kind": "time",
+          "nullable": false,
+          "description": "shift start time",
+          "examples": [
+            "09:00"
+          ]
+        },
+        "end_time": {
+          "data_type": "time without time zone",
+          "kind": "time",
+          "nullable": false,
+          "description": "shift end time",
+          "examples": [
+            "14:00"
+          ]
+        },
+        "room_number": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "consultation room",
+          "examples": [
+            "304"
+          ]
+        }
+      }
+    },
+    "doctors": {
+      "description": "Practising and former doctors, with their department, specialty and fee. Joins: doctors.department_id = departments.department_id.",
+      "columns": {
+        "doctor_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "doctor id; joins to appointments.doctor_id, doctor_schedules.doctor_id, admissions.attending_doctor_id",
+          "examples": []
+        },
+        "full_name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "doctor's name, starts with 'Dr.'; use ILIKE '%text%' for partial matches",
+          "examples": [
+            "Dr. Priya Iyer"
+          ]
+        },
+        "gender": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "Male or Female",
+          "examples": [
+            "Male",
+            "Female"
+          ],
+          "allowed_values": [
+            "Male",
+            "Female"
+          ]
+        },
+        "department_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "department the doctor belongs to; joins to departments.department_id",
+          "examples": []
+        },
+        "specialty": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "doctor's specialty within the department",
+          "examples": [
+            "Cardiologist",
+            "Paediatrician"
+          ]
+        },
+        "qualification": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "medical degrees",
+          "examples": [
+            "MBBS, MD"
+          ]
+        },
+        "years_experience": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "years of clinical experience",
+          "examples": [
+            "12"
+          ]
+        },
+        "consultation_fee": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "fee per outpatient consultation in INR",
+          "examples": [
+            "800.00"
+          ]
+        },
+        "joined_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "date the doctor joined the hospital",
+          "examples": []
+        },
+        "is_active": {
+          "data_type": "boolean",
+          "kind": "boolean",
+          "nullable": false,
+          "description": "false if the doctor no longer practises here",
+          "examples": [
+            "true",
+            "false"
+          ],
+          "allowed_values": [
+            true,
+            false
+          ]
+        }
+      }
+    },
+    "insurance_claims": {
+      "description": "Claims submitted to insurers against invoices. Joins: insurance_claims.invoice_id = invoices.invoice_id; insurance_claims.policy_id = patient_insurance.policy_id.",
+      "columns": {
+        "claim_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "claim id",
+          "examples": []
+        },
+        "invoice_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to invoices.invoice_id",
+          "examples": []
+        },
+        "policy_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patient_insurance.policy_id",
+          "examples": []
+        },
+        "submitted_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "date the claim was sent to the insurer",
+          "examples": []
+        },
+        "claimed_amount": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "amount claimed in INR",
+          "examples": []
+        },
+        "approved_amount": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "amount the insurer approved; NULL while submitted, 0 if rejected",
+          "examples": []
+        },
+        "status": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "submitted, approved, partially_approved or rejected",
+          "examples": [
+            "approved",
+            "rejected",
+            "submitted"
+          ],
+          "allowed_values": [
+            "submitted",
+            "approved",
+            "partially_approved",
+            "rejected"
+          ]
+        },
+        "decided_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": true,
+          "description": "date the insurer decided; NULL while submitted",
+          "examples": []
+        },
+        "rejection_reason": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": true,
+          "description": "why a claim was rejected",
+          "examples": [
+            "Documents incomplete"
+          ]
+        }
+      }
+    },
+    "insurance_providers": {
+      "description": "Insurers the hospital works with.",
+      "columns": {
+        "provider_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "insurer id",
+          "examples": []
+        },
+        "name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "insurer name",
+          "examples": [
+            "Star Health",
+            "Ayushman Bharat PM-JAY"
+          ]
+        },
+        "provider_type": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "private or government scheme",
+          "examples": [
+            "private",
+            "government"
+          ],
+          "allowed_values": [
+            "private",
+            "government"
+          ]
+        },
+        "network_tier": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "hospital's network tier with this insurer",
+          "examples": [
+            "gold",
+            "silver",
+            "basic"
+          ],
+          "allowed_values": [
+            "gold",
+            "silver",
+            "basic"
+          ]
+        }
+      }
+    },
+    "invoices": {
+      "description": "Patient bills, outpatient or inpatient. Joins: invoices.patient_id = patients.patient_id; invoices.appointment_id = appointments.appointment_id (nullable); invoices.admission_id = admissions.admission_id (nullable).",
+      "columns": {
+        "invoice_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "invoice id; joins to payments and insurance_claims",
+          "examples": []
+        },
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patients.patient_id",
+          "examples": []
+        },
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "set for an outpatient bill (consultation fee plus lab tests)",
+          "examples": []
+        },
+        "admission_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "set for an inpatient bill (ward days plus procedures)",
+          "examples": []
+        },
+        "issued_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "invoice date",
+          "examples": []
+        },
+        "due_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "payment due date",
+          "examples": []
+        },
+        "subtotal": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "amount before discount in INR",
+          "examples": []
+        },
+        "discount": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "discount in INR",
+          "examples": [
+            "0.00"
+          ]
+        },
+        "total_amount": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "amount billed after discount in INR; revenue is the sum of this",
+          "examples": []
+        },
+        "status": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "paid, partially_paid or unpaid",
+          "examples": [
+            "paid",
+            "partially_paid",
+            "unpaid"
+          ],
+          "allowed_values": [
+            "paid",
+            "partially_paid",
+            "unpaid"
+          ]
+        }
+      }
+    },
+    "lab_orders": {
+      "description": "Lab tests ordered at appointments and their results. Joins: lab_orders.appointment_id = appointments.appointment_id; lab_orders.test_id = lab_tests.test_id.",
+      "columns": {
+        "order_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "lab order id",
+          "examples": []
+        },
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to appointments.appointment_id",
+          "examples": []
+        },
+        "test_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to lab_tests.test_id",
+          "examples": []
+        },
+        "ordered_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": false,
+          "description": "when the test was ordered",
+          "examples": []
+        },
+        "status": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "pending or completed",
+          "examples": [
+            "pending",
+            "completed"
+          ],
+          "allowed_values": [
+            "pending",
+            "completed"
+          ]
+        },
+        "resulted_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": true,
+          "description": "when the result came back; NULL while pending",
+          "examples": []
+        },
+        "result_value": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "numeric result in the test's unit; NULL while pending",
+          "examples": []
+        },
+        "result_flag": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": true,
+          "description": "low, normal or high against the normal range; NULL while pending",
+          "examples": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "allowed_values": [
+            "low",
+            "normal",
+            "high"
+          ]
+        }
+      }
+    },
+    "lab_tests": {
+      "description": "Catalogue of lab tests with their normal ranges.",
+      "columns": {
+        "test_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "lab test id",
+          "examples": []
+        },
+        "name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "test name",
+          "examples": [
+            "HbA1c",
+            "Platelet count",
+            "TSH"
+          ]
+        },
+        "category": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "lab section",
+          "examples": [
+            "Biochemistry",
+            "Haematology",
+            "Serology"
+          ]
+        },
+        "unit": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "unit of the result",
+          "examples": [
+            "mg/dL",
+            "%"
+          ]
+        },
+        "normal_low": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "lower end of the normal range",
+          "examples": []
+        },
+        "normal_high": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "upper end of the normal range",
+          "examples": []
+        },
+        "price": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "price in INR",
+          "examples": [
+            "550.00"
+          ]
+        }
+      }
+    },
+    "medications": {
+      "description": "The hospital formulary of drugs.",
+      "columns": {
+        "medication_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "medication id",
+          "examples": []
+        },
+        "brand_name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "brand name",
+          "examples": [
+            "Dolo 650",
+            "Glycomet 500"
+          ]
+        },
+        "generic_name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "active ingredient",
+          "examples": [
+            "Paracetamol",
+            "Metformin"
+          ]
+        },
+        "form": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "tablet, capsule, syrup, injection, inhaler or ointment",
+          "examples": [
+            "tablet",
+            "syrup"
+          ],
+          "allowed_values": [
+            "tablet",
+            "capsule",
+            "syrup",
+            "injection",
+            "inhaler",
+            "ointment"
+          ]
+        },
+        "strength": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "strength per unit",
+          "examples": [
+            "500 mg"
+          ]
+        },
+        "unit_price": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "price per unit in INR",
+          "examples": [
+            "1.80"
+          ]
+        }
+      }
+    },
+    "patient_insurance": {
+      "description": "Patients' insurance policies and their coverage. Joins: patient_insurance.patient_id = patients.patient_id; patient_insurance.provider_id = insurance_providers.provider_id.",
+      "columns": {
+        "policy_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "policy id; joins to insurance_claims.policy_id",
+          "examples": []
+        },
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patients.patient_id",
+          "examples": []
+        },
+        "provider_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to insurance_providers.provider_id",
+          "examples": []
+        },
+        "policy_number": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "policy number",
+          "examples": [
+            "POL-03-100045"
+          ]
+        },
+        "coverage_percent": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "share of a bill the insurer covers, 0 to 100",
+          "examples": [
+            "80"
+          ],
+          "min": 0,
+          "max": 100
+        },
+        "annual_limit": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "maximum the insurer pays per year in INR",
+          "examples": [
+            "500000.00"
+          ]
+        },
+        "valid_from": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "policy start date",
+          "examples": []
+        },
+        "valid_to": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "policy end date; a policy is active when CURRENT_DATE is between valid_from and valid_to",
+          "examples": []
+        }
+      }
+    },
+    "patients": {
+      "description": "Registered patients and their demographics.",
+      "columns": {
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "patient id; joins to appointments, admissions, invoices, vitals_log, patient_insurance",
+          "examples": []
+        },
+        "full_name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "patient's name; use ILIKE '%text%' for partial matches",
+          "examples": [
+            "Aisha Khan"
+          ]
+        },
+        "gender": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "Male, Female or Other",
+          "examples": [
+            "Male",
+            "Female",
+            "Other"
+          ],
+          "allowed_values": [
+            "Male",
+            "Female",
+            "Other"
+          ]
+        },
+        "date_of_birth": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "date of birth; age = date_part('year', age(date_of_birth))",
+          "examples": []
+        },
+        "blood_group": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "ABO and Rh blood group",
+          "examples": [
+            "O+",
+            "B+",
+            "AB-"
+          ],
+          "allowed_values": [
+            "O+",
+            "O-",
+            "A+",
+            "A-",
+            "B+",
+            "B-",
+            "AB+",
+            "AB-"
+          ]
+        },
+        "phone": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "mobile number",
+          "examples": []
+        },
+        "city": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "city the patient lives in",
+          "examples": [
+            "Bengaluru",
+            "Mumbai",
+            "Delhi"
+          ]
+        },
+        "registered_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "date the patient registered with the hospital",
+          "examples": []
+        }
+      }
+    },
+    "payments": {
+      "description": "Payments received against invoices. Joins: payments.invoice_id = invoices.invoice_id.",
+      "columns": {
+        "payment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "payment id",
+          "examples": []
+        },
+        "invoice_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to invoices.invoice_id",
+          "examples": []
+        },
+        "paid_on": {
+          "data_type": "date",
+          "kind": "date",
+          "nullable": false,
+          "description": "payment date",
+          "examples": []
+        },
+        "amount": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "amount received in INR; cash collected is the sum of this",
+          "examples": []
+        },
+        "method": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "upi, card, cash, net_banking or insurance",
+          "examples": [
+            "upi",
+            "card",
+            "insurance"
+          ],
+          "allowed_values": [
+            "upi",
+            "card",
+            "cash",
+            "net_banking",
+            "insurance"
+          ]
+        },
+        "payer": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "patient or insurance",
+          "examples": [
+            "patient",
+            "insurance"
+          ],
+          "allowed_values": [
+            "patient",
+            "insurance"
+          ]
+        }
+      }
+    },
+    "prescriptions": {
+      "description": "Drugs prescribed at appointments. Joins: prescriptions.appointment_id = appointments.appointment_id; prescriptions.medication_id = medications.medication_id.",
+      "columns": {
+        "prescription_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "prescription line id",
+          "examples": []
+        },
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to appointments.appointment_id",
+          "examples": []
+        },
+        "medication_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to medications.medication_id",
+          "examples": []
+        },
+        "dosage": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "amount per dose",
+          "examples": [
+            "1 unit",
+            "5 ml"
+          ]
+        },
+        "frequency": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "how often per day",
+          "examples": [
+            "once daily",
+            "twice daily",
+            "three times daily"
+          ]
+        },
+        "duration_days": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "days the course lasts",
+          "examples": [
+            "5",
+            "30"
+          ]
+        },
+        "quantity": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "units dispensed",
+          "examples": [
+            "10"
+          ]
+        }
+      }
+    },
+    "vitals_log": {
+      "description": "Recorded vital-sign readings for patients. Joins: vitals_log.patient_id = patients.patient_id; vitals_log.appointment_id = appointments.appointment_id (nullable); vitals_log.admission_id = admissions.admission_id (nullable).",
+      "columns": {
+        "vital_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "vitals reading id",
+          "examples": []
+        },
+        "patient_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to patients.patient_id",
+          "examples": []
+        },
+        "appointment_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "set when taken at an outpatient visit; joins to appointments",
+          "examples": []
+        },
+        "admission_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": true,
+          "description": "set when taken on a ward round; joins to admissions",
+          "examples": []
+        },
+        "recorded_at": {
+          "data_type": "timestamp without time zone",
+          "kind": "timestamp",
+          "nullable": false,
+          "description": "time of the reading",
+          "examples": []
+        },
+        "systolic_bp": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "systolic blood pressure, mmHg; 140 or above counts as high",
+          "examples": [
+            "128"
+          ],
+          "min": 0,
+          "max": 320
+        },
+        "diastolic_bp": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "diastolic blood pressure, mmHg",
+          "examples": [
+            "82"
+          ],
+          "min": 0,
+          "max": 220
+        },
+        "heart_rate": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "pulse, beats per minute",
+          "examples": [
+            "76"
+          ],
+          "min": 0,
+          "max": 300
+        },
+        "temperature_c": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "body temperature in Celsius; 38.0 or above is fever",
+          "examples": [
+            "37.1"
+          ],
+          "min": 25,
+          "max": 45
+        },
+        "spo2_percent": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "oxygen saturation percent; below 95 is low",
+          "examples": [
+            "98"
+          ],
+          "min": 0,
+          "max": 100
+        },
+        "weight_kg": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "body weight in kg",
+          "examples": [
+            "68.4"
+          ],
+          "min": 0,
+          "max": 700
+        }
+      }
+    },
+    "wards": {
+      "description": "Inpatient wards. Joins: wards.department_id = departments.department_id.",
+      "columns": {
+        "ward_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "ward id",
+          "examples": []
+        },
+        "name": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "ward name",
+          "examples": [
+            "Cardiac Care Unit",
+            "General Ward A"
+          ]
+        },
+        "department_id": {
+          "data_type": "integer",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "joins to departments.department_id",
+          "examples": []
+        },
+        "ward_type": {
+          "data_type": "text",
+          "kind": "text",
+          "nullable": false,
+          "description": "general, private or icu",
+          "examples": [
+            "general",
+            "private",
+            "icu"
+          ],
+          "allowed_values": [
+            "general",
+            "private",
+            "icu"
+          ]
+        },
+        "bed_count": {
+          "data_type": "smallint",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "number of beds",
+          "examples": [
+            "30"
+          ]
+        },
+        "daily_rate": {
+          "data_type": "numeric",
+          "kind": "numeric",
+          "nullable": false,
+          "description": "bed charge per day in INR",
+          "examples": [
+            "1800.00"
+          ]
+        }
+      }
+    }
+  }
+}

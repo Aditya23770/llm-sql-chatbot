@@ -63,7 +63,49 @@ def test_examples_come_from_config_and_skip_refusals():
 
 def test_no_admin_routes_are_exposed():
     with make_client() as client:
+<<<<<<< HEAD
+        assert client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "x"}).status_code == 404
+
+
+def test_admin_routes_reject_a_wrong_token_and_throttle_guessing():
+    with make_client(admin_token="right") as client:
+        codes = [client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "wrong"}).status_code
+                 for _ in range(4)]
+    assert codes[:3] == [401, 401, 401] and codes[3] == 429
+
+
+def test_admin_rebuild_returns_counts_only(monkeypatch):
+    from app.api.routes import admin
+    from app.infrastructure.rag.indexer import IndexReport
+
+    async def fake_build(engine, embedder, **kwargs):
+        return IndexReport(3, ["01-project-overview.md"], 768, "BAAI/bge-base-en-v1.5", 0.4)
+
+    monkeypatch.setattr(admin, "build_index", fake_build)
+    with make_client(admin_token="right") as client:
+        body = client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "right"}).json()
+    assert body == {"status": "ok", "chunks": 3, "files": ["01-project-overview.md"], "dimensions": 768,
+                    "embedding_model": "BAAI/bge-base-en-v1.5", "seconds": 0.4}
+
+
+def test_admin_rebuild_errors_do_not_leak_details(monkeypatch):
+    from app.api.routes import admin
+
+    async def failing_build(engine, embedder, **kwargs):
+        raise RuntimeError("password authentication failed for user neondb_owner at db.invalid")
+
+    monkeypatch.setattr(admin, "build_index", failing_build)
+    with make_client(admin_token="right") as client:
+        response = client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "right"})
+    assert response.status_code == 502
+    assert "neondb_owner" not in response.text and "password" not in response.text
+
+
+def test_admin_routes_are_hidden_from_the_api_docs():
+    with make_client(admin_token="right") as client:
+=======
         assert client.post("/api/admin/rag/rebuild").status_code in (404, 405)
+>>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
         assert "/api/admin" not in client.get("/openapi.json").text
 
 

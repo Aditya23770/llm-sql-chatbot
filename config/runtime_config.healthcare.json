@@ -7,6 +7,14 @@
     "json_mode": true,
     "reasoning_effort": "low"
   },
+  "model": {
+    "name": "",
+    "api_key": "",
+    "base_url": "",
+    "normalize": { "max_tokens": 1024, "temperature": 0.0, "timeout_seconds": 25 },
+    "reason": { "max_tokens": 4096, "temperature": 0.0, "timeout_seconds": 75 },
+    "answer": { "max_tokens": 3072, "temperature": 0.3, "timeout_seconds": 90 }
+  },
   "rate_limits": {
     "per_ip_per_minute": 5,
     "per_ip_per_day": 20,
