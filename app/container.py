@@ -23,11 +23,15 @@ from app.infrastructure.database.engine import create_engine
 from app.infrastructure.database.query_executor import PostgresQueryExecutor
 from app.infrastructure.database.schema_repository import PostgresSchemaRepository, SchemaHints
 from app.infrastructure.database.unconfigured import UnconfiguredDatabase
+from app.infrastructure.jobs.store import JobStore, build_job_store
 from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
+from app.infrastructure.memory.store import build_memory
 from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder
 from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 from app.infrastructure.ratelimit.limiters import MemoryRateLimiter, RedisRateLimiter
 from app.infrastructure.redis.client import create_redis_client
+from app.services.agent import AgentService
+from app.services.sql_rule_engine import SqlRuleEngine
 from app.services.text_to_sql_service import TextToSQLService
 
 
@@ -57,6 +61,8 @@ class Container:
     service: TextToSQLService
     redis: Any | None = None
     knowledge_base: KnowledgeBase | None = None
+    agent: AgentService | None = None
+    job_store: JobStore | None = None
 
     @classmethod
     def build(cls, settings: Settings) -> "Container":
@@ -94,8 +100,21 @@ class Container:
         service = TextToSQLService(llm, schema_repository, executor, cache, config_repository,
                                    cache_namespace=cache_namespace(settings), knowledge_base=knowledge_base,
                                    knowledge_top_k=settings.rag_top_k)
+        agent = AgentService(
+            llm=llm,
+            schema_repository=schema_repository,
+            executor=executor,
+            rule_engine=SqlRuleEngine.from_file(settings.schema_rules_path),
+            config_repository=config_repository,
+            memory=build_memory(redis, settings.memory_ttl_seconds),
+            knowledge_base=knowledge_base,
+            knowledge_top_k=settings.rag_top_k,
+            max_tool_calls=settings.agent_max_tool_calls,
+            result_row_cap=settings.agent_result_row_cap,
+            memory_window=settings.memory_window_turns,
+        )
         return cls(llm, schema_repository, executor, cache, config_repository, rate_limiter, service, redis,
-                   knowledge_base)
+                   knowledge_base, agent, build_job_store(redis, settings.job_ttl_seconds))
 
     async def aclose(self) -> None:
         await self.llm.aclose()
