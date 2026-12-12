@@ -9,6 +9,7 @@ $schema
 
 ## SQL rules
 $rules
+- For a span of time, select the interval itself (result_at - ordered_at, AVG(discharge_at - admit_at)) and do not turn it into a number with EXTRACT, EPOCH or a division; the app shows intervals in words. If you must use a number, put the unit at the end of the column name, such as avg_wait_minutes.
 
 ## Phase A - gather (repeat until you have what you need, then stop)
 Each message: a short <status> line in plain language (what you are doing, with no table or tool names), then EXACTLY ONE action:
