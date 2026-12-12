@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Redis. Vercel's Upstash integration sets REDIS_URL. Used for cache, runtime config and rate limits.
     redis_url: str = Field(default="", validation_alias=AliasChoices("REDIS_URL", "KV_URL"))
     cache_backend: str = "auto"  # auto | redis | memory | none
-    cache_ttl_seconds: int = 3_600
+    cache_ttl_seconds: int = 1_800  # 30 minutes, the same as an idle session
 
     # Runtime config (prompt etc.): bundled defaults, overridable in Redis
     runtime_config_path: Path = PROJECT_ROOT / "config" / "runtime_config.json"

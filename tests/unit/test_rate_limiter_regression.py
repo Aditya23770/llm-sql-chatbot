@@ -294,3 +294,17 @@ def test_logs_show_only_a_masked_ip():
 
     assert masked_ip("49.36.10.20") == "49.36.x.x"
     assert masked_ip("2405:201:abcd:1::5") == "2405:201::/32"
+
+
+def test_day_keys_expire_when_their_utc_day_ends():
+    from app.infrastructure.ratelimit.limiters import _windows
+
+    ttls = {kind: ttl for _, ttl, kind in _windows("1.2.3.4", START)}  # 10:00 UTC
+    assert ttls["minute"] == 120
+    assert ttls["client_day"] == ttls["global_day"] == 14 * 3600 + 60
+
+
+def test_cache_ttl_defaults_to_thirty_minutes(monkeypatch):
+    monkeypatch.delenv("CACHE_TTL_SECONDS", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.cache_ttl_seconds == settings.memory_ttl_seconds == 1800

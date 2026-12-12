@@ -35,11 +35,13 @@ def _windows(client_id: str, now: float, namespace: str = "") -> list[tuple[str,
     """(key, ttl seconds, kind) for each window. Minute windows are clock minutes; days are UTC days."""
     minute = int(now // 60)
     day = time.strftime("%Y%m%d", time.gmtime(now))
+    # A day key is only needed until its UTC day ends; a minute of slack covers clock skew.
+    day_ttl = 86_400 - int(now % 86_400) + 60
     p = _prefix(namespace)
     return [
         (f"{p}min:{client_id}:{minute}", 120, "minute"),
-        (f"{p}day:{client_id}:{day}", 172_800, "client_day"),
-        (f"{p}day:global:{day}", 172_800, "global_day"),
+        (f"{p}day:{client_id}:{day}", day_ttl, "client_day"),
+        (f"{p}day:global:{day}", day_ttl, "global_day"),
     ]
 
 
