@@ -16,11 +16,12 @@ _DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$")
 _TIME = re.compile(r"^\d{2}:\d{2}(:\d{2}(\.\d+)?)?$")
 _SNAKE_CODE = re.compile(r"^[a-z]+(?:_[a-z]+)+$")  # follow_up, no_show, left_against_advice
 _ACRONYMS = {"icu": "ICU", "upi": "UPI", "opd": "OPD"}
+_ZONE = "IST"  # the hospital records are kept in Indian time, so clock times say so
 
 
 def _clock(value: dt.time) -> str:
     hour = value.hour % 12 or 12
-    return f"{hour}:{value.minute:02d} {'AM' if value.hour < 12 else 'PM'}"
+    return f"{hour}:{value.minute:02d} {'AM' if value.hour < 12 else 'PM'} {_ZONE}"
 
 
 def _day(value: dt.date) -> str:
