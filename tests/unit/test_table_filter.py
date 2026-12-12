@@ -73,3 +73,16 @@ def test_grading_compares_minute_columns_in_shown_form():
     shown = normalize_rows(present_table(["test_name", "avg_wait_minutes"],
                                          [{"test_name": "TSH", "avg_wait_minutes": 1022.4}])[1])
     assert rows_match(reference, shown)
+
+
+def test_unit_in_the_middle_of_a_name():
+    columns, rows = present_table(["test_name", "avg_hours_to_result"],
+                                  [{"test_name": "TSH", "avg_hours_to_result": 16.9}])
+    assert columns == ["Test name", "Avg time to result"]
+    assert rows[0]["Avg time to result"] == "16 hours 54 minutes"
+
+
+def test_singular_hour_or_day_without_span_words_stays_a_number():
+    columns, rows = present_table(["hour_of_admission", "visit_day"], [{"hour_of_admission": 9, "visit_day": 3}])
+    assert columns == ["Hour of admission", "Visit day"]
+    assert rows[0] == {"Hour of admission": 9, "Visit day": 3}

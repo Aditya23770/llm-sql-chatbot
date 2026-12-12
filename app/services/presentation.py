@@ -28,8 +28,8 @@ _PG_INTERVAL = re.compile(
     r"^(?P<sign>-)?(?:(?P<d>\d+) days?)?,?\s*(?:(?P<hsign>-)?(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2}(?:\.\d+)?))?$"
 )
 # A column that holds a number of minutes, seconds, hours or days: avg_wait_minutes, "Avg wait (mins)".
-_UNIT_COLUMN = re.compile(
-    r"^(?P<base>.*?\w)[\s_]*\(?(?P<unit>minutes?|mins?|seconds?|secs?|hours?|hrs?|days?)\)?$", re.IGNORECASE
+_UNIT_WORD = re.compile(
+    r"(?:(?<=^)|(?<=[\s_(]))(?P<unit>minutes?|mins?|seconds?|secs?|hours?|hrs?|days?)(?=$|[\s_)])", re.IGNORECASE
 )
 _UNIT_SECONDS = {"min": 60, "sec": 1, "hou": 3600, "hr": 3600, "hrs": 3600, "day": 86400}
 # Hours and days are also used for clock hours and calendar days (admission_hour = 14), so they count as a
@@ -124,20 +124,29 @@ def _as_number(value: Any) -> float | None:
 
 
 def _unit_column(name: str, values: list[Any]) -> tuple[str, int] | None:
-    """(name without the unit, seconds per unit) when a column holds a count of minutes, hours and so on."""
-    match = _UNIT_COLUMN.match(str(name).strip())
-    if not match:
+    """(heading without the unit, seconds per unit) when a column holds a count of minutes, hours and so on.
+
+    avg_wait_minutes -> ("avg_wait", 60); avg_hours_to_result -> ("avg time to result", 3600). Minutes,
+    seconds and plural hours or days are spans; a singular hour or day (admission_hour, visit_day) is a
+    clock hour or calendar day unless the name says it is a span.
+    """
+    text = str(name).strip()
+    match = _UNIT_WORD.search(text)
+    if not match or _COUNT_WORDS.search(text):
         return None
-    base, unit = match.group("base").rstrip(" _("), match.group("unit").lower()
-    if _COUNT_WORDS.search(base):
-        return None
+    unit = match.group("unit").lower()
     size = _UNIT_SECONDS.get(unit[:3]) or _UNIT_SECONDS.get(unit)
-    if unit.startswith(("hou", "hr", "day")) and not _SPAN_WORDS.search(base):
+    before, after = text[:match.start()].rstrip(" _("), text[match.end():].lstrip(" _)")
+    if unit in ("hour", "hr", "day") and not _SPAN_WORDS.search(before + " " + after):
         return None
     filled = [v for v in values if v is not None and v != ""]
     if not filled or any(_as_number(v) is None for v in filled):
         return None
-    return base, size
+    if not before and not after:
+        return None  # a column called just "minutes" has nothing left to call it
+    if after:  # the unit sits mid-name: say "time" in its place
+        return (f"{before} time {after}" if before else f"time {after}").replace("_", " "), size
+    return before, size
 
 
 def present_table(columns: list[str], rows: list[dict[str, Any]]) -> tuple[list[str], list[dict[str, Any]]]:
