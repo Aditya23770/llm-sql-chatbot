@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     rate_limit_per_ip_per_minute: int | None = None
     rate_limit_per_ip_per_day: int | None = None
     rate_limit_global_per_day: int | None = None
+    # Keeps each deploy environment's limit counters apart when they share one Redis. Vercel sets VERCEL_ENV
+    # (production / preview / development) by itself; RATE_LIMIT_NAMESPACE overrides it. Empty = no prefix.
+    rate_limit_namespace: str = Field(default="", validation_alias=AliasChoices("RATE_LIMIT_NAMESPACE",
+                                                                                 "VERCEL_ENV"))
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
 
     @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path", "eval_questions_path",

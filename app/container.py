@@ -46,6 +46,11 @@ def build_embedder(settings: Settings) -> OpenAICompatibleEmbedder:
     )
 
 
+def rate_limit_namespace(settings: Settings) -> str:
+    """Limit counters per deploy environment, so preview tests never count against production."""
+    return "".join(ch for ch in settings.rate_limit_namespace.strip().lower() if ch.isalnum() or ch in "-_")
+
+
 def cache_namespace(settings: Settings) -> str:
     """Answers are cached per model and per dataset."""
     return f"{settings.llm_model}|{settings.db_schema}"
@@ -100,7 +105,9 @@ class Container:
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)
-        rate_limiter: RateLimiter = RedisRateLimiter(redis) if redis else MemoryRateLimiter()
+        namespace = rate_limit_namespace(settings)
+        rate_limiter: RateLimiter = (RedisRateLimiter(redis, namespace) if redis
+                                     else MemoryRateLimiter(namespace))
         service = TextToSQLService(llm, schema_repository, executor, cache, config_repository,
                                    cache_namespace=cache_namespace(settings), knowledge_base=knowledge_base,
                                    knowledge_top_k=settings.rag_top_k)
