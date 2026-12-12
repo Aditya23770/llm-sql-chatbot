@@ -103,7 +103,6 @@
   .sql-label { font-size: 13px; color: var(--muted); margin-top: 10px; }
   .next { margin-top: 16px; }
   .next .try { font-size: 15px; margin-bottom: 8px; }
-  .meta { margin-top: 12px; font-size: 13px; color: var(--muted); }
 
   /* Composer stays on screen, above the phone's home bar */
   .composer { position: fixed; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--paper) 70%, transparent);
@@ -313,16 +312,6 @@ function sqlSection(queries) {
   return how;
 }
 
-function metaLine(usage) {
-  if (!usage || !usage.total_ms) return "";
-  const parts = [`Answered in ${(usage.total_ms / 1000).toFixed(1)} s`];
-  if (usage.first_token_ms) parts.push(`first words at ${(usage.first_token_ms / 1000).toFixed(1)} s`);
-  if (usage.tool_calls) parts.push(`${usage.tool_calls} quer${usage.tool_calls === 1 ? "y" : "ies"}`);
-  const tokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
-  if (tokens) parts.push(`${tokens.toLocaleString()} tokens${usage.cached_tokens ? ` (${usage.cached_tokens.toLocaleString()} reused)` : ""}`);
-  return parts.join(", ");
-}
-
 function addTurn(question) {
   $("welcome").hidden = true; $("reset").hidden = false;
   $("thread").querySelectorAll(".next").forEach((n) => n.remove());
@@ -366,8 +355,6 @@ function addTurn(question) {
         const c = el("div", { class: "chips" }); chips(c, r.suggestions); next.appendChild(c);
         a.appendChild(next);
       }
-      const meta = metaLine(r.usage);
-      if (meta) a.appendChild(el("div", { class: "meta" }, meta));
     },
     error(message) {
       rendered = true; status.remove();
