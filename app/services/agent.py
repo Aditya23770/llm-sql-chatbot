@@ -51,6 +51,7 @@ from app.services.agent_prompts import (
 from app.services.agent_protocol import answer_source, extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
 from app.services.parsing.answer_blocks import parse_blocks
+from app.services.presentation import present_rows
 from app.services.prompting.prompt_builder import PromptBuilder
 from app.services.sql_rule_engine import SqlRuleEngine
 
@@ -390,7 +391,7 @@ class AgentService:
             blocks=blocks,
             queries=queries,
             columns=display_columns,
-            rows=display_rows,
+            rows=present_rows(display_rows),
             row_count=len(display_rows),
             truncated=truncated,
             suggestions=suggestions,
