@@ -44,13 +44,14 @@
   th { color: var(--muted); font-weight: 500; }
   footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
   footer a { color: var(--muted); }
+  .reply { white-space: pre-wrap; line-height: 1.5; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>Data-Whisperer</h1>
-  <p class="sub">Ask a question about the demo store (customers, products, orders). An open-weight model writes the SQL; the server checks it is read-only before running it.</p>
+  <p class="sub" id="sub">Ask a question about the connected database in plain English, or ask what you can ask. An open-weight model writes the SQL; the server checks it is read-only before running it.</p>
 
   <form id="ask">
     <input id="q" type="text" maxlength="500" autocomplete="off" placeholder="Top 3 products by revenue" aria-label="Your question">
@@ -59,6 +60,7 @@
   <div class="chips" id="chips"></div>
 
   <section id="out" hidden>
+    <div class="card" id="replyCard" hidden><div class="label">Answer</div><div id="reply" class="reply"></div></div>
     <div class="card" id="noticeCard" hidden><div class="label">Note</div><div id="notice"></div></div>
     <div class="card" id="sqlCard">
       <div class="label">Generated SQL</div>
@@ -69,30 +71,33 @@
       <div class="label" id="rowsLabel">Results</div>
       <div class="tablewrap"><table id="table"></table></div>
     </div>
+    <div class="card" id="nextCard" hidden><div class="label">You could also ask</div><div class="chips" id="next"></div></div>
   </section>
   <div class="card error" id="err" hidden></div>
 
   <footer>Demo limits apply per day. <a href="/docs">API docs</a></footer>
 </main>
 <script>
-const EXAMPLES = [
-  "Show me all female customers from Mumbai",
-  "Which city has the most customers?",
-  "Top 3 products by revenue",
-  "Customers who never placed an order",
-  "Average order value by category",
-  "How many orders were cancelled?",
-];
+const FALLBACK_EXAMPLES = ["What kind of questions can I ask you?"];
 const $ = (id) => document.getElementById(id);
 
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 
-EXAMPLES.forEach((text) => {
-  const chip = el("button", text);
-  chip.type = "button"; chip.className = "chip";
-  chip.onclick = () => { $("q").value = text; ask(); };
-  $("chips").appendChild(chip);
-});
+function chipsInto(container, questions) {
+  container.replaceChildren();
+  questions.forEach((text) => {
+    const chip = el("button", text);
+    chip.type = "button"; chip.className = "chip";
+    chip.onclick = () => { $("q").value = text; ask(); };
+    container.appendChild(chip);
+  });
+}
+
+// Example questions come from the server's runtime config, so they match whichever dataset is loaded.
+fetch("/api/examples")
+  .then((res) => (res.ok ? res.json() : { examples: [] }))
+  .then((data) => chipsInto($("chips"), [...FALLBACK_EXAMPLES, ...(data.examples || [])]))
+  .catch(() => chipsInto($("chips"), FALLBACK_EXAMPLES));
 
 function renderTable(columns, rows) {
   const table = $("table");
@@ -122,13 +127,20 @@ async function ask(event) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Something went wrong.");
     $("out").hidden = false;
+    const isReply = !!data.reply;
+    $("replyCard").hidden = !isReply;
+    $("reply").textContent = data.reply || "";
+    $("sqlCard").hidden = isReply;
     $("sql").textContent = data.sql;
     $("noticeCard").hidden = !data.notice;
     $("notice").textContent = data.notice || "";
-    $("rowsCard").hidden = !!data.notice;
+    $("rowsCard").hidden = isReply || !!data.notice;
+    $("nextCard").hidden = !(data.suggestions || []).length;
+    chipsInto($("next"), data.suggestions || []);
     $("rowsLabel").textContent = `Results · ${data.row_count} row${data.row_count === 1 ? "" : "s"}${data.truncated ? " (capped)" : ""}`;
     renderTable(data.columns, data.rows);
     const meta = $("meta"); meta.replaceChildren();
+    if (isReply) return;
     if (data.cached) { const b = el("span", "served from cache"); b.className = "badge"; meta.appendChild(b); }
     Object.entries(data.timings_ms || {}).forEach(([k, v]) => meta.appendChild(el("span", `${k.replace("_ms", "")} ${v} ms`)));
     if (data.model) meta.appendChild(el("span", data.model));

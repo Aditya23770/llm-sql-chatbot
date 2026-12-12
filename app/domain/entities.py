@@ -30,6 +30,15 @@ class DatabaseSchema:
 
 
 @dataclass(frozen=True)
+class KnowledgeChunk:
+    """A passage of project documentation retrieved for the prompt (RAG)."""
+
+    source: str
+    heading: str
+    content: str
+
+
+@dataclass(frozen=True)
 class Completion:
     text: str
     model: str
@@ -46,6 +55,8 @@ class QueryResult:
     truncated: bool = False
     cached: bool = False
     model: str = ""
+    reply: str = ""  # a plain-text answer (greetings, "what can I ask?") instead of a query
+    suggestions: list[str] = field(default_factory=list)  # follow-up questions the user can click
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -58,8 +69,10 @@ class GenerationOptions:
 @dataclass(frozen=True)
 class FewShotExample:
     question: str
-    reasoning: str
-    sql: str
+    reasoning: str = ""
+    sql: str = ""
+    reply: str = ""  # set instead of sql for conversational examples
+    suggestions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -74,6 +87,7 @@ class PromptConfig:
     output_format: str
     few_shots: tuple[FewShotExample, ...]
     reasoning_mode: str = "cot"  # "cot" (think, then answer in <sql>) or "direct" (SQL only)
+    advisor: tuple[str, ...] = ()  # how to converse: clarify, recommend questions, suggest follow-ups
 
 
 @dataclass(frozen=True)

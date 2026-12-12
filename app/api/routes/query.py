@@ -26,6 +26,8 @@ async def query(body: QueryRequest, container: Container = Depends(get_container
         cached=result.cached,
         model=result.model,
         notice=extra.pop("notice", None),
+        reply=result.reply or None,
+        suggestions=list(result.suggestions),
         prompt_version=extra.pop("prompt_version", None),
         timings_ms={k: int(v) for k, v in extra.items() if k.endswith("_ms")},
     )

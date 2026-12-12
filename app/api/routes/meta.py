@@ -19,6 +19,14 @@ async def health(container: Container = Depends(get_container)) -> HealthRespons
     return HealthResponse(status="ok", llm=await container.llm.health(), redis=redis_ok)
 
 
+@router.get("/examples")
+async def examples(container: Container = Depends(get_container)) -> dict:
+    """Answerable example questions from the runtime config, so the UI fits whichever dataset is loaded."""
+    config = await container.config_repository.get_runtime_config()
+    questions = [s.question for s in config.prompt.few_shots if s.sql and " AS error" not in s.sql]
+    return {"examples": questions[:6]}
+
+
 @router.get("/schema")
 async def schema(container: Container = Depends(get_container)) -> dict:
     """The tables the model can see, so the UI can suggest questions."""

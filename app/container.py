@@ -4,17 +4,45 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import Settings
-from app.domain.ports import Cache, ConfigRepository, LLMClient, QueryExecutor, RateLimiter, SchemaRepository
+from app.domain.ports import (
+    Cache,
+    ConfigRepository,
+    KnowledgeBase,
+    LLMClient,
+    QueryExecutor,
+    RateLimiter,
+    SchemaRepository,
+)
 from app.infrastructure.cache.backends import build_cache
-from app.infrastructure.config.repositories import FileConfigRepository, RedisConfigRepository
+from app.infrastructure.config.repositories import (
+    FileConfigRepository,
+    RedisConfigRepository,
+    runtime_config_key,
+)
 from app.infrastructure.database.engine import create_engine
 from app.infrastructure.database.query_executor import PostgresQueryExecutor
 from app.infrastructure.database.schema_repository import PostgresSchemaRepository, SchemaHints
 from app.infrastructure.database.unconfigured import UnconfiguredDatabase
 from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
+from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder
+from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 from app.infrastructure.ratelimit.limiters import MemoryRateLimiter, RedisRateLimiter
 from app.infrastructure.redis_client import create_redis_client
 from app.services.text_to_sql_service import TextToSQLService
+
+
+def build_embedder(settings: Settings) -> OpenAICompatibleEmbedder:
+    """Embeddings default to the LLM's endpoint and key (Together serves both)."""
+    return OpenAICompatibleEmbedder(
+        base_url=settings.embedding_base_url or settings.llm_base_url,
+        model=settings.embedding_model,
+        api_key=settings.embedding_api_key or settings.llm_api_key,
+    )
+
+
+def cache_namespace(settings: Settings) -> str:
+    """Answers are cached per model and per dataset."""
+    return f"{settings.llm_model}|{settings.db_schema}"
 
 
 @dataclass
@@ -27,6 +55,7 @@ class Container:
     rate_limiter: RateLimiter
     service: TextToSQLService
     redis: Any | None = None
+    knowledge_base: KnowledgeBase | None = None
 
     @classmethod
     def build(cls, settings: Settings) -> "Container":
@@ -34,7 +63,9 @@ class Container:
 
         file_config = FileConfigRepository(settings.runtime_config_path)
         config_repository: ConfigRepository = (
-            RedisConfigRepository(redis, file_config, settings.runtime_config_ttl_seconds) if redis else file_config
+            RedisConfigRepository(redis, file_config, settings.runtime_config_ttl_seconds,
+                                  key=runtime_config_key(settings.db_schema))
+            if redis else file_config
         )
         llm = OpenAICompatibleClient(
             base_url=settings.llm_base_url,
@@ -44,6 +75,7 @@ class Container:
         )
         schema_repository: SchemaRepository
         executor: QueryExecutor
+        knowledge_base: KnowledgeBase | None = None
         if settings.db_url:
             engine = create_engine(settings.db_url)
             schema_repository = PostgresSchemaRepository(
@@ -51,15 +83,22 @@ class Container:
                 settings.schema_cache_ttl_seconds,
             )
             executor = PostgresQueryExecutor(engine, settings.db_statement_timeout_ms, settings.db_schema)
+            if settings.rag_enabled:
+                knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings))
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)
         rate_limiter: RateLimiter = RedisRateLimiter(redis) if redis else MemoryRateLimiter()
-        service = TextToSQLService(llm, schema_repository, executor, cache, config_repository)
-        return cls(llm, schema_repository, executor, cache, config_repository, rate_limiter, service, redis)
+        service = TextToSQLService(llm, schema_repository, executor, cache, config_repository,
+                                   cache_namespace=cache_namespace(settings), knowledge_base=knowledge_base,
+                                   knowledge_top_k=settings.rag_top_k)
+        return cls(llm, schema_repository, executor, cache, config_repository, rate_limiter, service, redis,
+                   knowledge_base)
 
     async def aclose(self) -> None:
         await self.llm.aclose()
+        if self.knowledge_base is not None:
+            await self.knowledge_base.aclose()
         await self.executor.aclose()
         if self.redis is not None:
             await self.redis.aclose()

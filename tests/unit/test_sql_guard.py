@@ -40,3 +40,11 @@ def test_rejects_writes_and_stacked_statements(sql):
 def test_rejects_text_without_sql():
     with pytest.raises(SQLGenerationError):
         guard.sanitize("I cannot answer that.")
+
+
+def test_follow_up_suggestions_never_reach_the_query():
+    # Regression: an unterminated <sql> block used to swallow the <suggestions> text that follows it.
+    raw = "<sql>\nSELECT name FROM customers;\n<suggestions>\nDROP TABLE customers?\n</suggestions>"
+    assert guard.sanitize(raw) == "SELECT name FROM customers LIMIT 100"
+    closed = "<sql>SELECT 1;</sql>\n<suggestions>\nWhich city has most customers?\n</suggestions>"
+    assert guard.sanitize(closed) == "SELECT 1 LIMIT 100"

@@ -4,6 +4,10 @@ Ask a question about a PostgreSQL database in plain English and get back the ans
 with the SQL that produced it. The SQL is written by an open-weight model and checked before it runs,
 so the chatbot can only read data, never change it.
 
+It also talks. Ask "what can I ask you?", ask something broad like "how are we doing?", or ask for
+advice, and it answers in plain text, suggests specific questions, and offers follow-ups after every
+answer.
+
 Try questions like:
 
 - "Which city has the most customers?"
@@ -35,7 +39,7 @@ All settings are environment variables; `.env.example` lists them with placehold
 
 | Variable | What it does |
 |---|---|
-| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The model endpoint, for example Groq (`https://api.groq.com/openai/v1`, `openai/gpt-oss-20b`) or your own server |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The model endpoint, for example Together AI (`https://api.together.ai/v1`, `zai-org/GLM-5.3-Flash`), Groq or your own server |
 | `DATABASE_URL` | The Postgres database to answer questions about |
 | `REDIS_URL` | Optional. Shared cache, live prompt settings and daily limits |
 | `DB_SCHEMA` | Postgres schema to answer questions about (default `public`) |
@@ -43,6 +47,8 @@ All settings are environment variables; `.env.example` lists them with placehold
 | `RUNTIME_CONFIG_PATH` | Prompt, examples and limits file (default `config/runtime_config.json`) |
 | `SEED_DEMO_DATA` | `true` creates the small shop demo tables on first start |
 | `API_KEY` | Optional. When set, API calls need the `X-API-Key` header |
+| `RAG_ENABLED`, `EMBEDDING_MODEL` | Let the chatbot answer questions about the app itself from `docs/knowledge_base` (see below) |
+| `ADMIN_TOKEN` | Optional. Turns on the maintenance endpoints; send it as `X-Admin-Token` |
 
 The prompt, examples and limits live in `config/runtime_config.json`. With Redis set, upload changes
 without redeploying:
@@ -66,6 +72,7 @@ To host the model yourself on Google Cloud Run, see `inference/README.md`.
 - `POST /api/query` with `{"question": "..."}` returns the SQL, columns, rows and timings
 - `GET /api/schema` lists the tables and columns the model sees
 - `GET /api/health` reports whether the model and Redis are reachable
+- `GET /api/examples` lists example questions for the loaded dataset
 - `GET /docs` is the interactive API reference
 
 ## Healthcare test dataset
@@ -93,10 +100,26 @@ RUNTIME_CONFIG_PATH=config/runtime_config.healthcare.json
 Simple evals: `python -m benchmarks.run_benchmark --questions benchmarks/healthcare_questions.json`
 (15 questions, 3 of them requests the app must refuse).
 
+## Knowledge base (RAG)
+
+`docs/knowledge_base/` explains the project in plain markdown: what it is, how it works, the healthcare
+dataset, every column, and how it is evaluated. The chatbot answers questions about itself from it.
+The embeddings live in the same Postgres, in a `rag.kb_chunks` table (pgvector, which Neon supports).
+
+Build or refresh the index after the docs change, either from the deployed app:
+
+```bash
+curl -X POST https://<your-app>/api/admin/rag/rebuild -H "X-Admin-Token: $ADMIN_TOKEN"
+```
+
+or locally with `python -m scripts.build_rag_index` (`--dry-run` shows the chunks first). Then set
+`RAG_ENABLED=true`. The column reference is generated from the hints JSON with
+`python -m scripts.build_rag_index --write-column-docs`.
+
 ## Limits
 
-Each visitor can ask 5 questions a minute and 20 a day, and the site answers 80 a day in total, so a
-public demo stays inside free model plans. Results are capped at 200 rows and queries stop after 5 seconds.
+Each visitor can ask 5 questions a minute and 20 a day, and the site answers 80 a day in total, and answers
+are capped at 3,000 output tokens, so the model bill stays small. Results are capped at 200 rows and queries stop after 5 seconds.
 
 ## Benchmark
 

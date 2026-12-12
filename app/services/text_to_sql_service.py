@@ -6,8 +6,9 @@ import time
 
 from app.core.exceptions import InvalidQuestionError
 from app.domain.entities import QueryResult, RuntimeConfig
-from app.domain.ports import Cache, ConfigRepository, LLMClient, QueryExecutor, SchemaRepository
+from app.domain.ports import Cache, ConfigRepository, KnowledgeBase, LLMClient, QueryExecutor, SchemaRepository
 from app.services.prompt_builder import PromptBuilder
+from app.services.reply_parser import extract_reply, extract_suggestions
 from app.services.sql_guard import SQLGuard
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,9 @@ class TextToSQLService:
         cache: Cache,
         config_repository: ConfigRepository,
         prompt_builder: PromptBuilder | None = None,
+        cache_namespace: str = "",
+        knowledge_base: KnowledgeBase | None = None,
+        knowledge_top_k: int = 4,
     ) -> None:
         self._llm = llm
         self._schema_repository = schema_repository
@@ -33,6 +37,10 @@ class TextToSQLService:
         self._cache = cache
         self._config_repository = config_repository
         self._prompt_builder = prompt_builder or PromptBuilder()
+        # Model and dataset go into the cache key, so switching either never serves the other's answers.
+        self._cache_namespace = cache_namespace
+        self._knowledge_base = knowledge_base
+        self._knowledge_top_k = knowledge_top_k
 
     async def answer(self, question: str) -> QueryResult:
         started = time.perf_counter()
@@ -46,11 +54,28 @@ class TextToSQLService:
             return QueryResult(question=question, cached=True, extra=_timing(started), **cached)
 
         schema = await self._schema_repository.get_schema()
-        system_prompt = self._prompt_builder.build_system_prompt(config.prompt, schema)
+        knowledge = (await self._knowledge_base.search(question, self._knowledge_top_k)
+                     if self._knowledge_base is not None else [])
+        system_prompt = self._prompt_builder.build_system_prompt(config.prompt, schema, knowledge)
 
         llm_started = time.perf_counter()
         completion = await self._llm.complete(system_prompt, question, config.generation)
         llm_ms = _ms(llm_started)
+        usage = {
+            "llm_ms": round(llm_ms),
+            "input_tokens": completion.input_tokens,
+            "output_tokens": completion.output_tokens,
+            "prompt_version": config.prompt.version,
+        }
+
+        suggestions = extract_suggestions(completion.text)
+        reply = extract_reply(completion.text)
+        if reply is not None:  # a conversational answer: nothing to run against the database
+            logger.info("question=%r reply model=%s llm_ms=%.0f", question, completion.model, llm_ms)
+            payload = {"sql": "", "columns": [], "rows": [], "truncated": False, "model": completion.model,
+                       "reply": reply, "suggestions": suggestions}
+            await self._cache.set(key, payload)
+            return QueryResult(question=question, extra={**_timing(started), **usage}, **payload)
 
         sql = SQLGuard(max_rows=config.max_result_rows).sanitize(completion.text)
         logger.info("question=%r sql=%r model=%s llm_ms=%.0f", question, sql, completion.model, llm_ms)
@@ -65,18 +90,12 @@ class TextToSQLService:
             "rows": rows,
             "truncated": len(rows) >= config.max_result_rows,
             "model": completion.model,
+            "suggestions": suggestions,
         }
         notice = _refusal_notice(columns, rows)
         if notice is None:  # never cache a refusal: the next phrasing may be answerable
             await self._cache.set(key, payload)
-        extra = {
-            **_timing(started),
-            "llm_ms": round(llm_ms),
-            "db_ms": round(db_ms),
-            "input_tokens": completion.input_tokens,
-            "output_tokens": completion.output_tokens,
-            "prompt_version": config.prompt.version,
-        }
+        extra = {**_timing(started), **usage, "db_ms": round(db_ms)}
         if notice:
             extra["notice"] = notice
         return QueryResult(question=question, extra=extra, **payload)
@@ -90,10 +109,9 @@ class TextToSQLService:
             raise InvalidQuestionError(f"Questions are limited to {config.max_question_length} characters.")
         return cleaned
 
-    @staticmethod
-    def _cache_key(question: str, config: RuntimeConfig) -> str:
+    def _cache_key(self, question: str, config: RuntimeConfig) -> str:
         # The prompt version is part of the key, so editing the prompt in Redis invalidates old answers.
-        raw = f"{config.prompt.version}:{question.lower()}"
+        raw = f"{self._cache_namespace}:{config.prompt.version}:{question.lower()}"
         return "sqlchat:answer:" + hashlib.sha256(raw.encode()).hexdigest()
 
 

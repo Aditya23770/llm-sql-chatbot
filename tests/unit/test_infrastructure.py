@@ -51,3 +51,37 @@ async def test_redis_config_overrides_file_defaults():
 async def test_redis_failure_falls_back_to_file():
     repo = RedisConfigRepository(FakeRedis(ConnectionError("down")), default_config())
     assert (await repo.get_runtime_config()).prompt.few_shots
+
+
+def test_each_dataset_gets_its_own_redis_config_key():
+    from app.infrastructure.config.repositories import runtime_config_key
+
+    assert runtime_config_key("public") == REDIS_CONFIG_KEY == runtime_config_key("")
+    assert runtime_config_key("healthcare") == f"{REDIS_CONFIG_KEY}:healthcare"
+
+
+async def test_store_prompt_in_redis_is_ignored_by_a_healthcare_deployment():
+    # Regression: one shared key let a pushed store prompt override the healthcare prompt file.
+    from pathlib import Path
+
+    from app.core.config import PROJECT_ROOT
+    from app.infrastructure.config.repositories import FileConfigRepository, runtime_config_key
+
+    store = default_config().load_raw()
+    healthcare_file = FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json")
+    repo = RedisConfigRepository(FakeRedis({REDIS_CONFIG_KEY: json.dumps(store)}), healthcare_file,
+                                 key=runtime_config_key("healthcare"))
+    assert (await repo.get_runtime_config()).prompt.version.endswith(".hc2")
+
+
+@pytest.mark.parametrize("shot", [
+    {"question": "q", "reasoning": "r"},
+    {"question": "q", "reasoning": "r", "sql": "SELECT 1;", "reply": "hi"},
+])
+def test_a_few_shot_needs_exactly_one_of_sql_or_reply(shot):
+    from app.infrastructure.config.repositories import parse_runtime_config
+
+    raw = default_config().load_raw()
+    raw["prompt"]["few_shots"] = [shot]
+    with pytest.raises(ValueError, match="exactly one"):
+        parse_runtime_config(raw)

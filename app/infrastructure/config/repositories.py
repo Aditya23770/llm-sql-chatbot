@@ -14,6 +14,11 @@ logger = logging.getLogger(__name__)
 REDIS_CONFIG_KEY = "sqlchat:config:runtime"
 
 
+def runtime_config_key(db_schema: str = "public") -> str:
+    """One Redis key per dataset, so a healthcare deployment never picks up the store's prompt."""
+    return REDIS_CONFIG_KEY if db_schema in ("", "public") else f"{REDIS_CONFIG_KEY}:{db_schema}"
+
+
 def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
     """Validate and convert the JSON document into typed config objects."""
     prompt = data["prompt"]
@@ -25,14 +30,24 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
             rules=tuple(prompt["rules"]),
             edge_cases=tuple(prompt.get("edge_cases", ())),
             output_format=prompt["output_format"],
-            few_shots=tuple(FewShotExample(**shot) for shot in prompt.get("few_shots", ())),
+            few_shots=tuple(_few_shot(shot) for shot in prompt.get("few_shots", ())),
             reasoning_mode=prompt.get("reasoning_mode", "cot"),
+            advisor=tuple(prompt.get("advisor", ())),
         ),
         generation=GenerationOptions(**data.get("generation", {})),
         rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
     )
+
+
+def _few_shot(shot: dict[str, Any]) -> FewShotExample:
+    shot = dict(shot)
+    shot["suggestions"] = tuple(shot.get("suggestions", ()))
+    example = FewShotExample(**shot)
+    if bool(example.sql) == bool(example.reply):
+        raise ValueError(f"few-shot {example.question!r} needs exactly one of 'sql' or 'reply'")
+    return example
 
 
 class FileConfigRepository(ConfigRepository):

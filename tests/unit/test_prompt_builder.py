@@ -17,3 +17,21 @@ async def test_direct_mode_drops_reasoning():
     config = replace((await default_config().get_runtime_config()).prompt, reasoning_mode="direct")
     prompt = PromptBuilder().build_system_prompt(config, DEMO_SCHEMA)
     assert "## How to think" not in prompt and "<thinking>" not in prompt
+
+
+async def test_conversational_examples_advisor_and_follow_ups_are_rendered():
+    config = (await default_config().get_runtime_config()).prompt
+    prompt = PromptBuilder().build_system_prompt(config, DEMO_SCHEMA)
+    assert "## Advisor skill" in prompt
+    assert "<reply>\nI can answer questions" in prompt and "<suggestions>" in prompt
+
+
+async def test_knowledge_is_included_only_when_retrieved():
+    from app.domain.entities import KnowledgeChunk
+
+    config = (await default_config().get_runtime_config()).prompt
+    plain = PromptBuilder().build_system_prompt(config, DEMO_SCHEMA)
+    assert "## Project knowledge" not in plain
+    chunk = KnowledgeChunk("01-project-overview.md", "Overview", "Built with FastAPI.")
+    with_kb = PromptBuilder().build_system_prompt(config, DEMO_SCHEMA, [chunk])
+    assert "## Project knowledge" in with_kb and "[01-project-overview.md / Overview]\nBuilt with FastAPI." in with_kb

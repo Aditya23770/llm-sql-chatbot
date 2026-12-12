@@ -9,3 +9,4 @@ CLAUDE.md
 .mcp.json
 *.md
 !README.md
+!docs/knowledge_base/*.md

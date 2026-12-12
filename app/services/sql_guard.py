@@ -10,6 +10,7 @@ from app.core.exceptions import SQLGenerationError, UnsafeSQLError
 
 _SQL_TAG = re.compile(r"<sql>(.*?)(?:</sql>|$)", re.DOTALL | re.IGNORECASE)
 _THINKING = re.compile(r"<thinking>.*?(?:</thinking>|$)", re.DOTALL | re.IGNORECASE)
+_SUGGESTIONS = re.compile(r"<suggestions>.*?(?:</suggestions>|$)", re.DOTALL | re.IGNORECASE)
 _FENCE = re.compile(r"```(?:sql)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 _SQL_START = re.compile(
     r"\b(WITH|SELECT|INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY)\b", re.IGNORECASE
@@ -44,7 +45,7 @@ class SQLGuard:
 
     @staticmethod
     def _extract(raw_output: str) -> str:
-        text = raw_output.strip()
+        text = _SUGGESTIONS.sub("", raw_output).strip()  # follow-ups are never part of the query
         tagged = _SQL_TAG.search(text)
         # Never mistake reasoning text for the answer.
         text = tagged.group(1).strip() if tagged else _THINKING.sub("", text).strip()

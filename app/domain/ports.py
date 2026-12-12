@@ -7,7 +7,7 @@ or the cache never touches business logic (dependency inversion).
 from abc import ABC, abstractmethod
 from typing import Any
 
-from app.domain.entities import Completion, DatabaseSchema, GenerationOptions, RuntimeConfig
+from app.domain.entities import Completion, DatabaseSchema, GenerationOptions, KnowledgeChunk, RuntimeConfig
 
 
 class LLMClient(ABC):
@@ -57,3 +57,13 @@ class RateLimiter(ABC):
     @abstractmethod
     async def hit(self, client_id: str, minute_limit: int, client_day_limit: int, global_day_limit: int) -> None:
         """Count one request; raise RateLimitExceededError if any limit is passed. 0 disables a limit."""
+
+
+class KnowledgeBase(ABC):
+    """Project documentation the model can draw on for questions about the app itself (RAG)."""
+
+    @abstractmethod
+    async def search(self, question: str, k: int) -> list[KnowledgeChunk]: ...
+
+    async def aclose(self) -> None:
+        return None

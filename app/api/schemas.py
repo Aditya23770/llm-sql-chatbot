@@ -19,6 +19,8 @@ class QueryResponse(BaseModel):
     cached: bool
     model: str
     notice: str | None = None
+    reply: str | None = None
+    suggestions: list[str] = []
     timings_ms: dict[str, int] = {}
     prompt_version: str | None = None
 

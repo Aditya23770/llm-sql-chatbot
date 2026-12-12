@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from app.container import Container
+from app.container import Container, cache_namespace
 from app.core.config import get_settings
 from app.core.exceptions import ChatbotError
 from app.domain.entities import Completion, GenerationOptions
@@ -222,7 +222,7 @@ async def main() -> None:
             llm = OracleLLM(questions) if args.mode == "oracle" else container.llm
             cache = container.cache if container.redis is not None else MemoryCache(settings.cache_ttl_seconds)
             service = TextToSQLService(llm, container.schema_repository, container.executor, cache,
-                                       container.config_repository)
+                                       container.config_repository, cache_namespace=cache_namespace(settings))
             samples = await _run_in_process(service, questions, expected, args.repeat)
             backend = "redis" if container.redis is not None else "memory"
             label = f"{args.mode} (model={'oracle' if args.mode == 'oracle' else settings.llm_model}, cache={backend})"
