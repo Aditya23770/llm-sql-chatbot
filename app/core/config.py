@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     # Score cut for table notes (0 to 1): the score is cosine similarity plus the keyword boost. 0 = off.
     # The best match is always kept.
-    rag_min_similarity: float = 0.0
+    rag_min_similarity: float = 0.55
     # Keyword boost (0 to 1): adds this weight x keyword match to each note's similarity before ranking. 0 = off.
     # 0.2 measured best on the healthcare eval (benchmarks/results/retrieval-latest.md).
     rag_keyword_weight: float = 0.2

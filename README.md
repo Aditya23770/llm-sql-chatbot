@@ -10,7 +10,7 @@ guard checks every query before it runs, so the app can only **read** data, neve
 | | |
 |---|---|
 | **Answer time** | about 3.3 s median, first words on screen at about 2.8 s |
-| **Accuracy** | 15 of 15 benchmark questions, including all 3 refusals; the right tables are in the top 4 search results for every question (recall@4 = 1.00) |
+| **Accuracy** | 13 of 15 benchmark questions on the latest run, including all 3 refusals (15 of 15 on the run before); the right tables are in the top 4 search results for every question (recall@4 = 1.00) |
 | **Tokens** | about 9,900 per question, 82% of them served from the provider's prompt cache |
 | **Hosting** | one Vercel function + Neon Postgres + Upstash Redis, all on free tiers |
 

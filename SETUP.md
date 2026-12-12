@@ -115,7 +115,7 @@ right answer. Recall@k is the share of those tables found in the top k results; 
 the top k results that are needed. A one-table question can score at most 1/k on precision.
 
 Tuning the search: `RAG_TOP_K` (default 4) sets how many table notes go into the prompt, and
-`RAG_MIN_SIMILARITY` (default 0, off) drops notes whose score is below it; the best match is always kept. The
+`RAG_MIN_SIMILARITY` (default 0.55, 0 turns it off) drops notes whose score is below it; the best match is always kept. The
 score is cosine similarity plus the keyword boost: `RAG_KEYWORD_WEIGHT` (default 0.2) times how well the
 question's words match the table's name, its alternative words, its columns and its text. Rare words count more
 than words most tables share. It only re-ranks; it never removes a table. Alternative words for each table live
