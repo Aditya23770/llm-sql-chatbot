@@ -1,5 +1,6 @@
 import datetime as dt
 import decimal
+import re
 import uuid
 from typing import Any
 
@@ -10,19 +11,26 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.exceptions import DatabaseUnavailableError, QueryExecutionError
 from app.domain.ports import QueryExecutor
 
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+
 
 class PostgresQueryExecutor(QueryExecutor):
     """Runs generated SQL inside a READ ONLY transaction with a statement timeout (defence in depth)."""
 
-    def __init__(self, engine: AsyncEngine, statement_timeout_ms: int) -> None:
+    def __init__(self, engine: AsyncEngine, statement_timeout_ms: int, schema: str = "public") -> None:
+        if not _IDENTIFIER.match(schema):
+            raise ValueError(f"Invalid schema name: {schema!r}")
         self._engine = engine
         self._timeout_ms = int(statement_timeout_ms)
+        self._schema = schema
 
     async def fetch(self, sql: str, max_rows: int) -> tuple[list[str], list[dict[str, Any]]]:
         try:
             async with self._engine.connect() as conn, conn.begin():
                 await conn.execute(text("SET TRANSACTION READ ONLY"))
                 await conn.execute(text(f"SET LOCAL statement_timeout = {self._timeout_ms}"))
+                # Unqualified table names in generated SQL resolve to the configured schema.
+                await conn.execute(text(f'SET LOCAL search_path TO "{self._schema}"'))
                 result = await conn.execute(text(sql))
                 columns = list(result.keys())
                 rows = [{k: _jsonable(v) for k, v in row.items()} for row in result.mappings().fetchmany(max_rows)]

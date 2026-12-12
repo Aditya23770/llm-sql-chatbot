@@ -1,0 +1,983 @@
+[
+ {
+  "table": "departments",
+  "column": "department_id",
+  "description": "department id; departments are the hospital's clinical units",
+  "example_values": []
+ },
+ {
+  "table": "departments",
+  "column": "name",
+  "description": "department name",
+  "example_values": [
+   "Cardiology",
+   "Orthopaedics",
+   "General Medicine"
+  ]
+ },
+ {
+  "table": "departments",
+  "column": "floor",
+  "description": "floor of the building, 0 is ground floor",
+  "example_values": [
+   "0",
+   "3"
+  ]
+ },
+ {
+  "table": "departments",
+  "column": "phone_extension",
+  "description": "internal phone extension",
+  "example_values": [
+   "2020"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "doctor_id",
+  "description": "doctor id; joins to appointments.doctor_id, doctor_schedules.doctor_id, admissions.attending_doctor_id",
+  "example_values": []
+ },
+ {
+  "table": "doctors",
+  "column": "full_name",
+  "description": "doctor's name, starts with 'Dr.'; use ILIKE '%text%' for partial matches",
+  "example_values": [
+   "Dr. Priya Iyer"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "gender",
+  "description": "Male or Female",
+  "example_values": [
+   "Male",
+   "Female"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "department_id",
+  "description": "department the doctor belongs to; joins to departments.department_id",
+  "example_values": []
+ },
+ {
+  "table": "doctors",
+  "column": "specialty",
+  "description": "doctor's specialty within the department",
+  "example_values": [
+   "Cardiologist",
+   "Paediatrician"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "qualification",
+  "description": "medical degrees",
+  "example_values": [
+   "MBBS, MD"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "years_experience",
+  "description": "years of clinical experience",
+  "example_values": [
+   "12"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "consultation_fee",
+  "description": "fee per outpatient consultation in INR",
+  "example_values": [
+   "800.00"
+  ]
+ },
+ {
+  "table": "doctors",
+  "column": "joined_on",
+  "description": "date the doctor joined the hospital",
+  "example_values": []
+ },
+ {
+  "table": "doctors",
+  "column": "is_active",
+  "description": "false if the doctor no longer practises here",
+  "example_values": [
+   "true",
+   "false"
+  ]
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "schedule_id",
+  "description": "schedule row id",
+  "example_values": []
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "doctor_id",
+  "description": "joins to doctors.doctor_id",
+  "example_values": []
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "weekday",
+  "description": "ISO weekday: 1 = Monday ... 7 = Sunday",
+  "example_values": [
+   "1",
+   "6"
+  ]
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "start_time",
+  "description": "shift start time",
+  "example_values": [
+   "09:00"
+  ]
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "end_time",
+  "description": "shift end time",
+  "example_values": [
+   "14:00"
+  ]
+ },
+ {
+  "table": "doctor_schedules",
+  "column": "room_number",
+  "description": "consultation room",
+  "example_values": [
+   "304"
+  ]
+ },
+ {
+  "table": "patients",
+  "column": "patient_id",
+  "description": "patient id; joins to appointments, admissions, invoices, vitals_log, patient_insurance",
+  "example_values": []
+ },
+ {
+  "table": "patients",
+  "column": "full_name",
+  "description": "patient's name; use ILIKE '%text%' for partial matches",
+  "example_values": [
+   "Aisha Khan"
+  ]
+ },
+ {
+  "table": "patients",
+  "column": "gender",
+  "description": "Male, Female or Other",
+  "example_values": [
+   "Male",
+   "Female",
+   "Other"
+  ]
+ },
+ {
+  "table": "patients",
+  "column": "date_of_birth",
+  "description": "date of birth; age = date_part('year', age(date_of_birth))",
+  "example_values": []
+ },
+ {
+  "table": "patients",
+  "column": "blood_group",
+  "description": "ABO and Rh blood group",
+  "example_values": [
+   "O+",
+   "B+",
+   "AB-"
+  ]
+ },
+ {
+  "table": "patients",
+  "column": "phone",
+  "description": "mobile number",
+  "example_values": []
+ },
+ {
+  "table": "patients",
+  "column": "city",
+  "description": "city the patient lives in",
+  "example_values": [
+   "Bengaluru",
+   "Mumbai",
+   "Delhi"
+  ]
+ },
+ {
+  "table": "patients",
+  "column": "registered_on",
+  "description": "date the patient registered with the hospital",
+  "example_values": []
+ },
+ {
+  "table": "insurance_providers",
+  "column": "provider_id",
+  "description": "insurer id",
+  "example_values": []
+ },
+ {
+  "table": "insurance_providers",
+  "column": "name",
+  "description": "insurer name",
+  "example_values": [
+   "Star Health",
+   "Ayushman Bharat PM-JAY"
+  ]
+ },
+ {
+  "table": "insurance_providers",
+  "column": "provider_type",
+  "description": "private or government scheme",
+  "example_values": [
+   "private",
+   "government"
+  ]
+ },
+ {
+  "table": "insurance_providers",
+  "column": "network_tier",
+  "description": "hospital's network tier with this insurer",
+  "example_values": [
+   "gold",
+   "silver",
+   "basic"
+  ]
+ },
+ {
+  "table": "patient_insurance",
+  "column": "policy_id",
+  "description": "policy id; joins to insurance_claims.policy_id",
+  "example_values": []
+ },
+ {
+  "table": "patient_insurance",
+  "column": "patient_id",
+  "description": "joins to patients.patient_id",
+  "example_values": []
+ },
+ {
+  "table": "patient_insurance",
+  "column": "provider_id",
+  "description": "joins to insurance_providers.provider_id",
+  "example_values": []
+ },
+ {
+  "table": "patient_insurance",
+  "column": "policy_number",
+  "description": "policy number",
+  "example_values": [
+   "POL-03-100045"
+  ]
+ },
+ {
+  "table": "patient_insurance",
+  "column": "coverage_percent",
+  "description": "share of a bill the insurer covers, 0 to 100",
+  "example_values": [
+   "80"
+  ]
+ },
+ {
+  "table": "patient_insurance",
+  "column": "annual_limit",
+  "description": "maximum the insurer pays per year in INR",
+  "example_values": [
+   "500000.00"
+  ]
+ },
+ {
+  "table": "patient_insurance",
+  "column": "valid_from",
+  "description": "policy start date",
+  "example_values": []
+ },
+ {
+  "table": "patient_insurance",
+  "column": "valid_to",
+  "description": "policy end date; a policy is active when CURRENT_DATE is between valid_from and valid_to",
+  "example_values": []
+ },
+ {
+  "table": "appointments",
+  "column": "appointment_id",
+  "description": "appointment id; joins to appointment_diagnoses, prescriptions, lab_orders, invoices, vitals_log",
+  "example_values": []
+ },
+ {
+  "table": "appointments",
+  "column": "patient_id",
+  "description": "joins to patients.patient_id",
+  "example_values": []
+ },
+ {
+  "table": "appointments",
+  "column": "doctor_id",
+  "description": "joins to doctors.doctor_id",
+  "example_values": []
+ },
+ {
+  "table": "appointments",
+  "column": "scheduled_at",
+  "description": "date and time of the consultation; future rows are upcoming appointments",
+  "example_values": []
+ },
+ {
+  "table": "appointments",
+  "column": "duration_minutes",
+  "description": "booked length in minutes",
+  "example_values": [
+   "15",
+   "30"
+  ]
+ },
+ {
+  "table": "appointments",
+  "column": "visit_type",
+  "description": "new, follow_up, emergency or teleconsult",
+  "example_values": [
+   "new",
+   "follow_up",
+   "emergency",
+   "teleconsult"
+  ]
+ },
+ {
+  "table": "appointments",
+  "column": "status",
+  "description": "scheduled (upcoming), completed, cancelled or no_show",
+  "example_values": [
+   "completed",
+   "cancelled",
+   "no_show",
+   "scheduled"
+  ]
+ },
+ {
+  "table": "appointments",
+  "column": "reason",
+  "description": "reason for the visit as written at booking",
+  "example_values": [
+   "Type 2 diabetes mellitus",
+   "Follow-up: Essential hypertension"
+  ]
+ },
+ {
+  "table": "diagnosis_codes",
+  "column": "code",
+  "description": "ICD-10 style diagnosis code",
+  "example_values": [
+   "E11",
+   "I10",
+   "A90"
+  ]
+ },
+ {
+  "table": "diagnosis_codes",
+  "column": "description",
+  "description": "diagnosis name",
+  "example_values": [
+   "Type 2 diabetes mellitus",
+   "Dengue fever"
+  ]
+ },
+ {
+  "table": "diagnosis_codes",
+  "column": "category",
+  "description": "body system or group",
+  "example_values": [
+   "Circulatory",
+   "Infectious",
+   "Endocrine"
+  ]
+ },
+ {
+  "table": "appointment_diagnoses",
+  "column": "appointment_id",
+  "description": "joins to appointments.appointment_id; only completed appointments have diagnoses",
+  "example_values": []
+ },
+ {
+  "table": "appointment_diagnoses",
+  "column": "code",
+  "description": "joins to diagnosis_codes.code",
+  "example_values": []
+ },
+ {
+  "table": "appointment_diagnoses",
+  "column": "is_primary",
+  "description": "true for the main diagnosis of the visit",
+  "example_values": [
+   "true",
+   "false"
+  ]
+ },
+ {
+  "table": "medications",
+  "column": "medication_id",
+  "description": "medication id",
+  "example_values": []
+ },
+ {
+  "table": "medications",
+  "column": "brand_name",
+  "description": "brand name",
+  "example_values": [
+   "Dolo 650",
+   "Glycomet 500"
+  ]
+ },
+ {
+  "table": "medications",
+  "column": "generic_name",
+  "description": "active ingredient",
+  "example_values": [
+   "Paracetamol",
+   "Metformin"
+  ]
+ },
+ {
+  "table": "medications",
+  "column": "form",
+  "description": "tablet, capsule, syrup, injection, inhaler or ointment",
+  "example_values": [
+   "tablet",
+   "syrup"
+  ]
+ },
+ {
+  "table": "medications",
+  "column": "strength",
+  "description": "strength per unit",
+  "example_values": [
+   "500 mg"
+  ]
+ },
+ {
+  "table": "medications",
+  "column": "unit_price",
+  "description": "price per unit in INR",
+  "example_values": [
+   "1.80"
+  ]
+ },
+ {
+  "table": "prescriptions",
+  "column": "prescription_id",
+  "description": "prescription line id",
+  "example_values": []
+ },
+ {
+  "table": "prescriptions",
+  "column": "appointment_id",
+  "description": "joins to appointments.appointment_id",
+  "example_values": []
+ },
+ {
+  "table": "prescriptions",
+  "column": "medication_id",
+  "description": "joins to medications.medication_id",
+  "example_values": []
+ },
+ {
+  "table": "prescriptions",
+  "column": "dosage",
+  "description": "amount per dose",
+  "example_values": [
+   "1 unit",
+   "5 ml"
+  ]
+ },
+ {
+  "table": "prescriptions",
+  "column": "frequency",
+  "description": "how often per day",
+  "example_values": [
+   "once daily",
+   "twice daily",
+   "three times daily"
+  ]
+ },
+ {
+  "table": "prescriptions",
+  "column": "duration_days",
+  "description": "days the course lasts",
+  "example_values": [
+   "5",
+   "30"
+  ]
+ },
+ {
+  "table": "prescriptions",
+  "column": "quantity",
+  "description": "units dispensed",
+  "example_values": [
+   "10"
+  ]
+ },
+ {
+  "table": "lab_tests",
+  "column": "test_id",
+  "description": "lab test id",
+  "example_values": []
+ },
+ {
+  "table": "lab_tests",
+  "column": "name",
+  "description": "test name",
+  "example_values": [
+   "HbA1c",
+   "Platelet count",
+   "TSH"
+  ]
+ },
+ {
+  "table": "lab_tests",
+  "column": "category",
+  "description": "lab section",
+  "example_values": [
+   "Biochemistry",
+   "Haematology",
+   "Serology"
+  ]
+ },
+ {
+  "table": "lab_tests",
+  "column": "unit",
+  "description": "unit of the result",
+  "example_values": [
+   "mg/dL",
+   "%"
+  ]
+ },
+ {
+  "table": "lab_tests",
+  "column": "normal_low",
+  "description": "lower end of the normal range",
+  "example_values": []
+ },
+ {
+  "table": "lab_tests",
+  "column": "normal_high",
+  "description": "upper end of the normal range",
+  "example_values": []
+ },
+ {
+  "table": "lab_tests",
+  "column": "price",
+  "description": "price in INR",
+  "example_values": [
+   "550.00"
+  ]
+ },
+ {
+  "table": "lab_orders",
+  "column": "order_id",
+  "description": "lab order id",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "appointment_id",
+  "description": "joins to appointments.appointment_id",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "test_id",
+  "description": "joins to lab_tests.test_id",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "ordered_at",
+  "description": "when the test was ordered",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "status",
+  "description": "pending or completed",
+  "example_values": [
+   "pending",
+   "completed"
+  ]
+ },
+ {
+  "table": "lab_orders",
+  "column": "resulted_at",
+  "description": "when the result came back; NULL while pending",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "result_value",
+  "description": "numeric result in the test's unit; NULL while pending",
+  "example_values": []
+ },
+ {
+  "table": "lab_orders",
+  "column": "result_flag",
+  "description": "low, normal or high against the normal range; NULL while pending",
+  "example_values": [
+   "low",
+   "normal",
+   "high"
+  ]
+ },
+ {
+  "table": "wards",
+  "column": "ward_id",
+  "description": "ward id",
+  "example_values": []
+ },
+ {
+  "table": "wards",
+  "column": "name",
+  "description": "ward name",
+  "example_values": [
+   "Cardiac Care Unit",
+   "General Ward A"
+  ]
+ },
+ {
+  "table": "wards",
+  "column": "department_id",
+  "description": "joins to departments.department_id",
+  "example_values": []
+ },
+ {
+  "table": "wards",
+  "column": "ward_type",
+  "description": "general, private or icu",
+  "example_values": [
+   "general",
+   "private",
+   "icu"
+  ]
+ },
+ {
+  "table": "wards",
+  "column": "bed_count",
+  "description": "number of beds",
+  "example_values": [
+   "30"
+  ]
+ },
+ {
+  "table": "wards",
+  "column": "daily_rate",
+  "description": "bed charge per day in INR",
+  "example_values": [
+   "1800.00"
+  ]
+ },
+ {
+  "table": "admissions",
+  "column": "admission_id",
+  "description": "inpatient admission id; joins to invoices.admission_id and vitals_log.admission_id",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "patient_id",
+  "description": "joins to patients.patient_id",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "ward_id",
+  "description": "joins to wards.ward_id",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "attending_doctor_id",
+  "description": "doctor in charge; joins to doctors.doctor_id",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "admitted_at",
+  "description": "admission time",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "discharged_at",
+  "description": "discharge time; NULL means the patient is still admitted",
+  "example_values": []
+ },
+ {
+  "table": "admissions",
+  "column": "admission_reason",
+  "description": "main reason for admission",
+  "example_values": [
+   "Pneumonia",
+   "Dengue fever"
+  ]
+ },
+ {
+  "table": "admissions",
+  "column": "discharge_status",
+  "description": "recovered, referred or left_against_advice; NULL while admitted",
+  "example_values": [
+   "recovered",
+   "referred",
+   "left_against_advice"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "vital_id",
+  "description": "vitals reading id",
+  "example_values": []
+ },
+ {
+  "table": "vitals_log",
+  "column": "patient_id",
+  "description": "joins to patients.patient_id",
+  "example_values": []
+ },
+ {
+  "table": "vitals_log",
+  "column": "appointment_id",
+  "description": "set when taken at an outpatient visit; joins to appointments",
+  "example_values": []
+ },
+ {
+  "table": "vitals_log",
+  "column": "admission_id",
+  "description": "set when taken on a ward round; joins to admissions",
+  "example_values": []
+ },
+ {
+  "table": "vitals_log",
+  "column": "recorded_at",
+  "description": "time of the reading",
+  "example_values": []
+ },
+ {
+  "table": "vitals_log",
+  "column": "systolic_bp",
+  "description": "systolic blood pressure, mmHg; 140 or above counts as high",
+  "example_values": [
+   "128"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "diastolic_bp",
+  "description": "diastolic blood pressure, mmHg",
+  "example_values": [
+   "82"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "heart_rate",
+  "description": "pulse, beats per minute",
+  "example_values": [
+   "76"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "temperature_c",
+  "description": "body temperature in Celsius; 38.0 or above is fever",
+  "example_values": [
+   "37.1"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "spo2_percent",
+  "description": "oxygen saturation percent; below 95 is low",
+  "example_values": [
+   "98"
+  ]
+ },
+ {
+  "table": "vitals_log",
+  "column": "weight_kg",
+  "description": "body weight in kg",
+  "example_values": [
+   "68.4"
+  ]
+ },
+ {
+  "table": "invoices",
+  "column": "invoice_id",
+  "description": "invoice id; joins to payments and insurance_claims",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "patient_id",
+  "description": "joins to patients.patient_id",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "appointment_id",
+  "description": "set for an outpatient bill (consultation fee plus lab tests)",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "admission_id",
+  "description": "set for an inpatient bill (ward days plus procedures)",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "issued_on",
+  "description": "invoice date",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "due_on",
+  "description": "payment due date",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "subtotal",
+  "description": "amount before discount in INR",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "discount",
+  "description": "discount in INR",
+  "example_values": [
+   "0.00"
+  ]
+ },
+ {
+  "table": "invoices",
+  "column": "total_amount",
+  "description": "amount billed after discount in INR; revenue is the sum of this",
+  "example_values": []
+ },
+ {
+  "table": "invoices",
+  "column": "status",
+  "description": "paid, partially_paid or unpaid",
+  "example_values": [
+   "paid",
+   "partially_paid",
+   "unpaid"
+  ]
+ },
+ {
+  "table": "insurance_claims",
+  "column": "claim_id",
+  "description": "claim id",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "invoice_id",
+  "description": "joins to invoices.invoice_id",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "policy_id",
+  "description": "joins to patient_insurance.policy_id",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "submitted_on",
+  "description": "date the claim was sent to the insurer",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "claimed_amount",
+  "description": "amount claimed in INR",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "approved_amount",
+  "description": "amount the insurer approved; NULL while submitted, 0 if rejected",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "status",
+  "description": "submitted, approved, partially_approved or rejected",
+  "example_values": [
+   "approved",
+   "rejected",
+   "submitted"
+  ]
+ },
+ {
+  "table": "insurance_claims",
+  "column": "decided_on",
+  "description": "date the insurer decided; NULL while submitted",
+  "example_values": []
+ },
+ {
+  "table": "insurance_claims",
+  "column": "rejection_reason",
+  "description": "why a claim was rejected",
+  "example_values": [
+   "Documents incomplete"
+  ]
+ },
+ {
+  "table": "payments",
+  "column": "payment_id",
+  "description": "payment id",
+  "example_values": []
+ },
+ {
+  "table": "payments",
+  "column": "invoice_id",
+  "description": "joins to invoices.invoice_id",
+  "example_values": []
+ },
+ {
+  "table": "payments",
+  "column": "paid_on",
+  "description": "payment date",
+  "example_values": []
+ },
+ {
+  "table": "payments",
+  "column": "amount",
+  "description": "amount received in INR; cash collected is the sum of this",
+  "example_values": []
+ },
+ {
+  "table": "payments",
+  "column": "method",
+  "description": "upi, card, cash, net_banking or insurance",
+  "example_values": [
+   "upi",
+   "card",
+   "insurance"
+  ]
+ },
+ {
+  "table": "payments",
+  "column": "payer",
+  "description": "patient or insurance",
+  "example_values": [
+   "patient",
+   "insurance"
+  ]
+ }
+]
