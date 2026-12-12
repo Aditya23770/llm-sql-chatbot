@@ -47,9 +47,7 @@
 ## Code structure
 
 The code follows a clean architecture: `app/domain` holds plain data classes and the interfaces (ports),
-`app/services` holds the use case (question to answer) with three small packages beside it:
-`guardrails` (the input gate and the SQL guard), `prompting` (the system prompts) and `parsing` (reading
-the model's JSON),
+`app/services` holds the use case (question to answer), the prompt builder and the SQL guard,
 `app/infrastructure` holds the implementations (Postgres, Redis, the LLM client, pgvector), and
 `app/container.py` is the one place that wires them together. Tests swap any piece for an in-memory fake.
 

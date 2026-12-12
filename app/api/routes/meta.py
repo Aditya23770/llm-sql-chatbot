@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from app.api.dependencies import get_container
 from app.api.schemas import HealthResponse
 from app.container import Container
-from app.services.prompting.prompt_builder import PromptBuilder
+from app.services.prompt_builder import PromptBuilder
 
 router = APIRouter(prefix="/api", tags=["meta"])
 

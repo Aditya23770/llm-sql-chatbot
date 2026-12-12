@@ -15,7 +15,7 @@ from pathlib import Path
 from app.container import Container
 from app.core.config import get_settings
 from app.core.exceptions import ChatbotError
-from app.services.guardrails.input_guard import InputGuard
+from app.services.input_guard import InputGuard
 
 HERE = Path(__file__).parent
 

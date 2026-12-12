@@ -27,7 +27,7 @@ from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
 from app.infrastructure.rag.embedder import Embedder, FastEmbedEmbedder, OpenAICompatibleEmbedder
 from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 from app.infrastructure.ratelimit.limiters import MemoryRateLimiter, RedisRateLimiter
-from app.infrastructure.redis.client import create_redis_client
+from app.infrastructure.redis_client import create_redis_client
 from app.services.text_to_sql_service import TextToSQLService
 
 

@@ -1,4 +1,4 @@
-from app.services.parsing.reply_parser import MAX_REPLY_CHARS, extract_reply, extract_suggestions
+from app.services.reply_parser import MAX_REPLY_CHARS, extract_reply, extract_suggestions
 
 
 def test_reply_is_extracted_without_thinking_or_tags():

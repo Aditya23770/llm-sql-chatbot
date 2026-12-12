@@ -47,7 +47,3 @@ logs/
 
 # Local Claude Code settings
 .claude/
-
-# Local MCP config (kept on your machine, not in the repo)
-.mcp.json
-CLAUDE.md

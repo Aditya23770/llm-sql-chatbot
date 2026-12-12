@@ -65,7 +65,6 @@ class GenerationOptions:
     max_tokens: int = 512
     temperature: float = 0.0
     json_mode: bool = False  # ask the server for a JSON object (response_format), when it supports it
-    reasoning_effort: str | None = None  # "low" | "medium" | "high" for models that think first (GLM-5.3)
 
 
 @dataclass(frozen=True)

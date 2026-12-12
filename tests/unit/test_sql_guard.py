@@ -1,7 +1,7 @@
 import pytest
 
 from app.core.exceptions import SQLGenerationError, UnsafeSQLError
-from app.services.guardrails.sql_guard import SQLGuard
+from app.services.sql_guard import SQLGuard
 
 guard = SQLGuard(max_rows=100)
 

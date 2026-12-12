@@ -78,7 +78,7 @@ To host the model yourself on Google Cloud Run, see `inference/README.md`.
 
 Two model calls, both returning JSON that is validated with Pydantic (`app/domain/contracts.py`):
 
-1. **Gate** (`app/services/guardrails/input_guard.py`): normalizes the question, checks it for safety (prompt injection,
+1. **Gate** (`app/services/input_guard.py`): normalizes the question, checks it for safety (prompt injection,
    prompt extraction, jailbreaks, requests for secrets, requests to change data, harmful content) and decides
    its scope: in scope, partial, or out of scope. Unsafe or out-of-scope questions get a friendly answer with
    suggested questions and stop here. A partial question continues with only its answerable part. If the
@@ -134,31 +134,6 @@ There is no endpoint for this on purpose. The column reference is generated from
 
 Each visitor can ask 5 questions a minute and 20 a day, and the site answers 80 a day in total, and answers
 are capped at 3,000 output tokens, so the model bill stays small. Results are capped at 200 rows and queries stop after 5 seconds.
-
-## Project layout
-
-```text
-app/
-  api/              FastAPI routes, request/response schemas, error handlers
-  core/             settings, logging, exceptions
-  domain/           data classes, ports (interfaces) and the Pydantic contracts for model output
-  services/
-    text_to_sql_service.py   the use case: question in, answer out
-    guardrails/     input gate (call 1) and SQL guard
-    prompting/      system prompts for both calls
-    parsing/        reading the model's JSON (and the older tag format)
-  infrastructure/   adapters: Postgres, Redis, cache, rate limits, LLM client, RAG (pgvector + fastembed)
-  container.py      wires everything together
-config/             runtime prompt configs (store demo and healthcare)
-data/               column descriptions (schema hints) per dataset
-db/                 SQL for the demo and healthcare datasets
-docs/knowledge_base/  markdown the chatbot answers project questions from
-scripts/            seed the healthcare data, push config to Redis, build the RAG index
-benchmarks/         question sets, the benchmark and the guardrail eval
-inference/          optional self-hosted model on Cloud Run
-public/             the chat page
-tests/              unit, route and regression tests
-```
 
 ## Benchmark
 
