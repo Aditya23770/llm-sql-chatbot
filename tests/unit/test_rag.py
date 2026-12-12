@@ -107,3 +107,19 @@ def test_build_embedder_defaults_to_local_minilm():
     remote = build_embedder(Settings(_env_file=None, embedding_provider="openai", embedding_model="m",
                                      llm_base_url="https://llm.test/v1"))
     assert isinstance(remote, OpenAICompatibleEmbedder)
+
+
+async def test_the_answer_reports_how_many_passages_were_used():
+    from app.domain.entities import KnowledgeChunk
+    from app.infrastructure.cache.backends import MemoryCache
+    from app.services.text_to_sql_service import TextToSQLService
+    from tests.fakes import FakeExecutor, FakeLLM, FakeSchema, default_config
+
+    class KB:
+        async def search(self, question, k):
+            return [KnowledgeChunk("01.md", "Overview", "The app answers questions.")]
+
+    service = TextToSQLService(FakeLLM("<reply>It answers questions.</reply>"), FakeSchema(), FakeExecutor(),
+                               MemoryCache(60), default_config(), knowledge_base=KB())
+    result = await service.answer("what does this app do?")
+    assert result.extra["knowledge_chunks"] == 1

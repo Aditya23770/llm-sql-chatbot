@@ -6,7 +6,7 @@ import pytest
 
 from app.core.config import PROJECT_ROOT
 from app.infrastructure.config.repositories import FileConfigRepository
-from app.services.sql_guard import SQLGuard
+from app.services.guardrails.sql_guard import SQLGuard
 
 CONFIGS = ["runtime_config.json", "runtime_config.healthcare.json"]
 

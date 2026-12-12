@@ -7,8 +7,8 @@ import pytest
 from app.core.exceptions import GuardrailUnavailableError
 from app.domain.contracts import AnswerResponse, GateResponse
 from app.infrastructure.cache.backends import MemoryCache
-from app.services.json_output import ModelOutputError, parse_model_json
-from app.services.prompt_builder import PromptBuilder
+from app.services.parsing.json_output import ModelOutputError, parse_model_json
+from app.services.prompting.prompt_builder import PromptBuilder
 from app.services.text_to_sql_service import TextToSQLService
 from tests.fakes import DEMO_SCHEMA, FakeExecutor, FakeLLM, FakeSchema, default_config
 

@@ -36,13 +36,19 @@ class OpenAICompatibleClient(LLMClient):
             "max_tokens": options.max_tokens,
             "temperature": options.temperature,
         }
+        optional = {}
         if options.json_mode:
-            body["response_format"] = {"type": "json_object"}
+            optional["response_format"] = {"type": "json_object"}
+        if options.reasoning_effort:
+            optional["reasoning_effort"] = options.reasoning_effort
+        body |= optional
         try:
             response = await self._http.post("/chat/completions", json=body)
-            if response.status_code == 400 and "response_format" in body:
-                # Some servers or models reject JSON mode; the prompt still asks for JSON, so retry without it.
-                body.pop("response_format")
+            if response.status_code == 400 and optional:
+                # Some servers or models reject JSON mode or reasoning effort; the prompt still asks for short
+                # JSON, so retry once with only the basic fields.
+                for key in optional:
+                    body.pop(key)
                 response = await self._http.post("/chat/completions", json=body)
             response.raise_for_status()
             data = response.json()
@@ -63,7 +69,8 @@ class OpenAICompatibleClient(LLMClient):
     async def health(self) -> bool:
         try:
             response = await self._http.get("/models", timeout=5.0)
-            return response.status_code < 500
+            # A 401 or 403 means the key is wrong, so only a success counts as healthy.
+            return response.status_code < 400
         except httpx.HTTPError:
             return False
 

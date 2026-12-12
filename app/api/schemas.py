@@ -23,6 +23,7 @@ class QueryResponse(BaseModel):
     suggestions: list[str] = []
     scope_note: str | None = None  # set when only part of the question was in scope
     guard: dict[str, Any] | None = None  # the gate's verdict: safe, category, scope, intent
+    knowledge_chunks: int | None = None  # knowledge-base passages added to the prompt (RAG on)
     timings_ms: dict[str, int] = {}
     prompt_version: str | None = None
 
