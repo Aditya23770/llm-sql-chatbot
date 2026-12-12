@@ -31,6 +31,9 @@ _REPLY = re.compile(r"<reply>(.*?)(?:</reply>|$)", re.DOTALL | re.IGNORECASE)
 # Models sometimes write "< suggestions>" or "</ suggestions >", so spaces inside the brackets are allowed.
 _SUGGESTIONS = re.compile(r"<\s*suggestions\s*>(.*?)(?:<\s*/\s*suggestions\s*>|$)", re.DOTALL | re.IGNORECASE)
 _TAGS = re.compile(r"<\s*/?\s*[a-z_]+(?:\s[^>]*)?>", re.IGNORECASE)
+# A pasted query in the answer: a paragraph that starts with upper-case SELECT/WITH and has a FROM.
+# Upper case only, so prose like "With 12 visits from..." is kept.
+_SQL_START = re.compile(r"^\s*(?:```(?:sql)?\s*)?(?:SELECT|WITH)\b")
 _PARTIAL_TAG = re.compile(r"<\s*/?\s*[a-z_]*\s*$", re.IGNORECASE)  # a tag cut off mid-stream
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 # A bare query must BEGIN a line with SELECT/WITH (not match the word mid-sentence, which turned prose
@@ -83,6 +86,9 @@ def parse_action(text: str) -> Action:
 def extract_analysis(text: str) -> str:
     """The answer text, with any <suggestions> block and stray tags removed."""
     body = _SUGGESTIONS.sub("", text)
+    paragraphs = re.split(r"\n\s*\n", body)
+    body = "\n\n".join(p for p in paragraphs if not (_SQL_START.match(p) and _HAS_FROM.search(p)))
+    body = body.replace("```sql", "").replace("```", "")
     return _PARTIAL_TAG.sub("", _TAGS.sub("", body)).strip()
 
 

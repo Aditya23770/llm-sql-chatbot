@@ -75,3 +75,12 @@ def test_a_tag_cut_off_mid_stream_is_hidden():
     from app.services.agent_protocol import extract_analysis
 
     assert extract_analysis("Cardiology has 13 doctors.\n\n<sugg") == "Cardiology has 13 doctors."
+
+
+def test_a_query_pasted_into_the_answer_is_removed_but_prose_is_kept():
+    from app.services.agent_protocol import extract_analysis
+
+    text = ("General Medicine leads with 892 visits.\n\nWith 14 departments from top to bottom, the spread is wide."
+            "\n\n\nSELECT d.name,\n       COUNT(*)\nFROM departments d\nGROUP BY d.name;")
+    assert extract_analysis(text) == ("General Medicine leads with 892 visits.\n\n"
+                                      "With 14 departments from top to bottom, the spread is wide.")
