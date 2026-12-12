@@ -80,6 +80,11 @@ class Settings(BaseSettings):
     admin_token: str = ""  # enables POST /api/admin/* when set; send it as the X-Admin-Token header
     api_key: str = ""  # optional: when set, /api/query also requires the X-API-Key header
     trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
+    # Question limits, counted per client IP (and one cap for everyone). When set, these win over the
+    # rate_limits block in the runtime config, so they can be changed from the Vercel dashboard. 0 = no limit.
+    rate_limit_per_ip_per_minute: int | None = None
+    rate_limit_per_ip_per_day: int | None = None
+    rate_limit_global_per_day: int | None = None
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
 
     @field_validator("schema_hints_path", "runtime_config_path", "schema_rules_path", "eval_questions_path",
@@ -101,6 +106,13 @@ class Settings(BaseSettings):
     def _non_negative(cls, value: int) -> int:
         if value < 0:
             raise ValueError("embedding_dimensions must be 0 (provider default) or a positive integer.")
+        return value
+
+    @field_validator("rate_limit_per_ip_per_minute", "rate_limit_per_ip_per_day", "rate_limit_global_per_day")
+    @classmethod
+    def _limit_not_negative(cls, value: int | None, info) -> int | None:
+        if value is not None and value < 0:
+            raise ValueError(f"{info.field_name.upper()} must be 0 (no limit) or a positive integer")
         return value
 
     @field_validator("rag_top_k", "agent_max_tool_calls", "agent_result_row_cap", "agent_analysis_max_tokens",

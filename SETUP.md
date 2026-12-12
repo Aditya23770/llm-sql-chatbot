@@ -97,6 +97,12 @@ Optional: with `REDIS_URL` in your local `.env`, `python -m scripts.seed_config 
 config/runtime_config.healthcare.json` uploads prompt and limit changes without a redeploy (`show` and `diff`
 also work).
 
+Question limits are counted per visitor IP address, plus one daily cap for everyone. Set
+`RATE_LIMIT_PER_IP_PER_MINUTE`, `RATE_LIMIT_PER_IP_PER_DAY` and `RATE_LIMIT_GLOBAL_PER_DAY` in Vercel to change
+them from the dashboard (redeploy to apply); they win over `rate_limits` in the runtime config, and 0 means no
+limit. Days reset at midnight UTC. Only sending a question counts; loading the page and polling for the answer
+don't.
+
 The start page reads the `landing` block of the same config: `headings`, `pinned_questions` (always shown
 first), `questions` (a random `show_questions` of them fill the rest) and `loader_lines`. Edit the file, or
 push it to Redis as above, and the next visit picks it up.
@@ -151,4 +157,4 @@ If your previews are behind Vercel's sign-in wall, run the evals against a local
 | `/api/health` shows `"redis": false` | `REDIS_URL` is the REST URL, or has quotes or extra text around it |
 | Answers never mention table notes; logs say the index size doesn't match | rebuild the index after changing the embedding model or size |
 | "The assistant is not configured" | `DATABASE_URL` or the `LLM_*` settings are missing |
-| 429 errors | you hit the per-visitor or daily limit in the runtime config |
+| 429 errors | you hit the per-visitor or daily limit (`RATE_LIMIT_*` variables, else the runtime config) |
