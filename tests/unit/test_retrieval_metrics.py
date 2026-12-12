@@ -34,5 +34,12 @@ def test_report_lists_each_k_and_each_question():
     sample = {"id": "h01", "expected": ["patients"], "retrieved": ["patients", "doctors"], "search_ms": 120,
               "metrics": retrieval_metrics(["patients"], ["patients", "doctors"])}
     report = summarize([sample])
-    assert "| 1 | 1.00 | 1.00 | 1.00 |" in report and "| 5 | 1.00 | 0.20 | 1.00 |" in report
+    assert "| 1 | 1.00 | 1.00 | 1.00 | 1.00 |" in report and "| 5 | 1.00 | 0.20 | 0.33 | 1.00 |" in report
     assert "| h01 | patients | patients, doctors | 1.00 |" in report
+
+
+def test_f1_combines_recall_and_precision():
+    m = retrieval_metrics(["a", "b"], ["a", "x", "b", "y"])
+    assert m["f1@1"] == 0.667  # p=1, r=0.5
+    assert m["f1@4"] == 0.667  # p=0.5, r=1
+    assert retrieval_metrics(["a"], ["x"])["f1@1"] == 0.0

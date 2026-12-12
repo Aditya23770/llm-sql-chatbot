@@ -1,19 +1,20 @@
 # Retrieval eval: 12 questions
 
 Run 2026-12-12 15:08 UTC. The right answer for each question is the set of tables its
-reference SQL reads; the knowledge base holds one chunk per table (19 chunks, gemini-embedding-001 at 768
-dimensions). Run against a Vercel preview through GET /api/eval/retrieval/{id}. The 3 refusal questions have no
-reference SQL and are skipped.
+reference SQL reads; the knowledge base holds one chunk per table.
 
-| k | Recall@k | Precision@k | Hit@k |
-|---|---|---|---|
-| 1 | 0.68 | 1.00 | 1.00 |
-| 3 | 0.97 | 0.56 | 1.00 |
-| 5 | 1.00 | 0.35 | 1.00 |
+| k | Recall@k | Precision@k | F1@k | Hit@k |
+|---|---|---|---|---|
+| 1 | 0.68 | 1.00 | 0.78 | 1.00 |
+| 3 | 0.97 | 0.56 | 0.68 | 1.00 |
+| 4 | 1.00 | 0.44 | 0.59 | 1.00 |
+| 5 | 1.00 | 0.35 | 0.50 | 1.00 |
 
 MRR: 1.00. Search time p50 244 ms, p95 298 ms.
 
 Precision@k is capped by how many tables a question needs: a one-table question scores at most 1/k.
+The app fetches k = 4 (RAG_TOP_K). A missed table breaks the SQL while an extra one only costs tokens,
+so recall@4 matters more than F1@4 here.
 
 | Question | Needed tables | Top 5 retrieved | Recall@5 |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-"""Retrieval quality of the knowledge base: recall@k, precision@k, hit@k (k = 1, 3, 5) and MRR.
+"""Retrieval quality of the knowledge base: recall@k, precision@k, F1@k, hit@k (k = 1, 3, 4, 5) and MRR.
 
 For each benchmark question that has reference SQL, it calls GET /api/eval/retrieval/{id}. The server searches
 the knowledge base with the question and scores the top chunks against the tables the reference SQL reads, so
@@ -66,17 +66,19 @@ def summarize(samples: list[dict]) -> str:
         f"Run {datetime.now(UTC):%Y-%m-%d %H:%M} UTC. The right answer for each question is the set of tables its",
         "reference SQL reads; the knowledge base holds one chunk per table.",
         "",
-        "| k | Recall@k | Precision@k | Hit@k |",
-        "|---|---|---|---|",
+        "| k | Recall@k | Precision@k | F1@k | Hit@k |",
+        "|---|---|---|---|---|",
     ]
     lines += [f"| {k} | {mean.get(f'recall@{k}', 0):.2f} | {mean.get(f'precision@{k}', 0):.2f} | "
-              f"{mean.get(f'hit@{k}', 0):.2f} |" for k in KS]
+              f"{mean.get(f'f1@{k}', 0):.2f} | {mean.get(f'hit@{k}', 0):.2f} |" for k in KS]
     lines += [
         "",
         f"MRR: {mean.get('mrr', 0):.2f}. Search time p50 {percentile(search, 50):.0f} ms, "
         f"p95 {percentile(search, 95):.0f} ms.",
         "",
         "Precision@k is capped by how many tables a question needs: a one-table question scores at most 1/k.",
+        "The app fetches k = 4 (RAG_TOP_K). A missed table breaks the SQL while an extra one only costs tokens,",
+        "so recall@4 matters more than F1@4 here.",
         "",
         "| Question | Needed tables | Top 5 retrieved | Recall@5 |",
         "|---|---|---|---|",
