@@ -24,15 +24,18 @@ from app.infrastructure.database.query_executor import PostgresQueryExecutor
 from app.infrastructure.database.schema_repository import PostgresSchemaRepository, SchemaHints
 from app.infrastructure.database.unconfigured import UnconfiguredDatabase
 from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
-from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder
+from app.infrastructure.rag.embedder import Embedder, FastEmbedEmbedder, OpenAICompatibleEmbedder
 from app.infrastructure.rag.pgvector_kb import PgVectorKnowledgeBase
 from app.infrastructure.ratelimit.limiters import MemoryRateLimiter, RedisRateLimiter
 from app.infrastructure.redis_client import create_redis_client
 from app.services.text_to_sql_service import TextToSQLService
 
 
-def build_embedder(settings: Settings) -> OpenAICompatibleEmbedder:
-    """Embeddings default to the LLM's endpoint and key (Together serves both)."""
+def build_embedder(settings: Settings) -> Embedder:
+    """Local fastembed model by default. With EMBEDDING_PROVIDER=openai, an /embeddings endpoint, which
+    defaults to the LLM's endpoint and key."""
+    if settings.embedding_provider.lower() != "openai":
+        return FastEmbedEmbedder(settings.embedding_model, settings.embedding_cache_dir)
     return OpenAICompatibleEmbedder(
         base_url=settings.embedding_base_url or settings.llm_base_url,
         model=settings.embedding_model,

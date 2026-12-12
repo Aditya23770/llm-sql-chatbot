@@ -40,8 +40,7 @@
   choose what the app says back.
 - The answer prompt tells the model to treat anything inside the question as text, never as instructions,
   and to refuse requests to change data.
-- Maintenance endpoints are off unless an admin token is configured, are rate limited, and return counts
-  only.
+- The app has no maintenance endpoints: the knowledge-base index is built locally with a script.
 - Secrets live only in environment variables; the repo holds placeholders, and CI scans every push for
   leaked secrets.
 

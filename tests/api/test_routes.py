@@ -10,12 +10,12 @@ from tests.fakes import FakeExecutor, FakeLLM, FakeSchema, default_config
 
 
 def make_client(api_key: str = "", reply: str | list[str] = "<sql>SELECT name FROM customers;</sql>",
-                admin_token: str = "", gate: bool = False) -> TestClient:
+                gate: bool = False) -> TestClient:
     llm = FakeLLM(reply)
     schema, executor, config = FakeSchema(), FakeExecutor(), default_config(gate=gate)
     service = TextToSQLService(llm, schema, executor, NullCache(), config)
     container = Container(llm, schema, executor, NullCache(), config, MemoryRateLimiter(), service)
-    settings = Settings(api_key=api_key, admin_token=admin_token, db_url="postgresql://u:p@db.invalid/x")
+    settings = Settings(api_key=api_key, db_url="postgresql://u:p@db.invalid/x")
     return TestClient(create_app(settings, container))
 
 
@@ -61,47 +61,9 @@ def test_examples_come_from_config_and_skip_refusals():
     assert not any("delete" in q.lower() or "weather" in q.lower() for q in examples)
 
 
-def test_admin_routes_do_not_exist_without_a_token():
+def test_no_admin_routes_are_exposed():
     with make_client() as client:
-        assert client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "x"}).status_code == 404
-
-
-def test_admin_routes_reject_a_wrong_token_and_throttle_guessing():
-    with make_client(admin_token="right") as client:
-        codes = [client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "wrong"}).status_code
-                 for _ in range(4)]
-    assert codes[:3] == [401, 401, 401] and codes[3] == 429
-
-
-def test_admin_rebuild_returns_counts_only(monkeypatch):
-    from app.api.routes import admin
-    from app.infrastructure.rag.indexer import IndexReport
-
-    async def fake_build(engine, embedder):
-        return IndexReport(3, ["01-project-overview.md"], 768, "BAAI/bge-base-en-v1.5", 0.4)
-
-    monkeypatch.setattr(admin, "build_index", fake_build)
-    with make_client(admin_token="right") as client:
-        body = client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "right"}).json()
-    assert body == {"status": "ok", "chunks": 3, "files": ["01-project-overview.md"], "dimensions": 768,
-                    "embedding_model": "BAAI/bge-base-en-v1.5", "seconds": 0.4}
-
-
-def test_admin_rebuild_errors_do_not_leak_details(monkeypatch):
-    from app.api.routes import admin
-
-    async def failing_build(engine, embedder):
-        raise RuntimeError("password authentication failed for user neondb_owner at db.invalid")
-
-    monkeypatch.setattr(admin, "build_index", failing_build)
-    with make_client(admin_token="right") as client:
-        response = client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "right"})
-    assert response.status_code == 502
-    assert "neondb_owner" not in response.text and "password" not in response.text
-
-
-def test_admin_routes_are_hidden_from_the_api_docs():
-    with make_client(admin_token="right") as client:
+        assert client.post("/api/admin/rag/rebuild").status_code in (404, 405)
         assert "/api/admin" not in client.get("/openapi.json").text
 
 

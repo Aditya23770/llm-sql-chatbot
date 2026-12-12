@@ -25,6 +25,6 @@ is capped at 3,000 tokens, so a question costs roughly a tenth of a US cent on a
 ## Tests
 
 The unit and regression tests (`pytest -q`) cover the SQL guard, the prompt builder, the service flow
-(cache, refusals, conversational replies, follow-ups), the API routes including the admin endpoint, the
+(cache, refusals, conversational replies, follow-ups), the API routes, the
 knowledge-base chunking and the dataset generator's business rules. CI runs them, the linter and a
 secret scan on every push.

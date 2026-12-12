@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.domain.entities import KnowledgeChunk
 from app.domain.ports import KnowledgeBase
-from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
+from app.infrastructure.rag.embedder import Embedder, to_pgvector
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ _SEARCH = text(
 
 
 class PgVectorKnowledgeBase(KnowledgeBase):
-    def __init__(self, engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, statement_timeout_ms: int = 3000,
+    def __init__(self, engine: AsyncEngine, embedder: Embedder, statement_timeout_ms: int = 3000,
                  owns_engine: bool = False) -> None:
         self._engine = engine
         self._embedder = embedder

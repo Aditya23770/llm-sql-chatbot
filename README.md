@@ -48,7 +48,6 @@ All settings are environment variables; `.env.example` lists them with placehold
 | `SEED_DEMO_DATA` | `true` creates the small shop demo tables on first start |
 | `API_KEY` | Optional. When set, API calls need the `X-API-Key` header |
 | `RAG_ENABLED`, `EMBEDDING_MODEL` | Let the chatbot answer questions about the app itself from `docs/knowledge_base` (see below) |
-| `ADMIN_TOKEN` | Optional. Turns on the maintenance endpoints; send it as `X-Admin-Token` |
 
 The prompt, examples and limits live in `config/runtime_config.json`. With Redis set, upload changes
 without redeploying:
@@ -122,15 +121,13 @@ Simple evals: `python -m benchmarks.run_benchmark --questions benchmarks/healthc
 `docs/knowledge_base/` explains the project in plain markdown: what it is, how it works, the healthcare
 dataset, every column, and how it is evaluated. The chatbot answers questions about itself from it.
 The embeddings live in the same Postgres, in a `rag.kb_chunks` table (pgvector, which Neon supports).
+They come from `all-MiniLM-L6-v2` (384 dimensions), run locally with fastembed on ONNX, so no embeddings
+API or key is needed. The live app embeds each question with the same model; it downloads the model
+(about 90 MB) on its first search after a cold start.
 
-Build or refresh the index after the docs change, either from the deployed app:
-
-```bash
-curl -X POST https://<your-app>/api/admin/rag/rebuild -H "X-Admin-Token: $ADMIN_TOKEN"
-```
-
-or locally with `python -m scripts.build_rag_index` (`--dry-run` shows the chunks first). Then set
-`RAG_ENABLED=true`. The column reference is generated from the hints JSON with
+Build or refresh the index locally after the docs change, with `DATABASE_URL` in `.env`:
+`python -m scripts.build_rag_index` (`--dry-run` shows the chunks first). Then set `RAG_ENABLED=true`.
+There is no endpoint for this on purpose. The column reference is generated from the hints JSON with
 `python -m scripts.build_rag_index --write-column-docs`.
 
 ## Limits

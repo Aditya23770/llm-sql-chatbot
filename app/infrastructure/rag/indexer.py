@@ -1,6 +1,6 @@
 """Builds the RAG index: markdown in docs/knowledge_base -> chunks -> embeddings -> rag.kb_chunks (pgvector).
 
-Run on demand only, from POST /api/admin/rag/rebuild or `python -m scripts.build_rag_index`.
+Run on demand only, locally: `python -m scripts.build_rag_index`.
 The table is rebuilt in one transaction after every embedding succeeded, so a failed run leaves
 the previous index in place.
 """
@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import PROJECT_ROOT
-from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
+from app.infrastructure.rag.embedder import Embedder, to_pgvector
 
 KB_DIR = PROJECT_ROOT / "docs" / "knowledge_base"
 MAX_CHUNK_CHARS = 1500
@@ -84,7 +84,7 @@ def collect_chunks(kb_dir: Path = KB_DIR) -> list[Chunk]:
     return chunks
 
 
-async def embed_chunks(embedder: OpenAICompatibleEmbedder, chunks: list[Chunk]) -> list[list[float]]:
+async def embed_chunks(embedder: Embedder, chunks: list[Chunk]) -> list[list[float]]:
     vectors: list[list[float]] = []
     for start in range(0, len(chunks), BATCH_SIZE):
         batch = chunks[start:start + BATCH_SIZE]
@@ -92,7 +92,7 @@ async def embed_chunks(embedder: OpenAICompatibleEmbedder, chunks: list[Chunk]) 
     return vectors
 
 
-async def build_index(engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, kb_dir: Path = KB_DIR) -> IndexReport:
+async def build_index(engine: AsyncEngine, embedder: Embedder, kb_dir: Path = KB_DIR) -> IndexReport:
     started = time.perf_counter()
     chunks = collect_chunks(kb_dir)
     if not chunks:
