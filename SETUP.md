@@ -1,0 +1,125 @@
+# Setting up Data-Whisperer
+
+This guide gets you from a fresh clone to a running chatbot, locally and on Vercel. For what the app is and
+how it works, see the [README](README.md).
+
+## What you need
+
+| Piece | Free option | Used for |
+|---|---|---|
+| Python 3.11+ | | running the app and the scripts |
+| Postgres with pgvector | [Neon](https://neon.tech) | the data you ask about, and the search index |
+| OpenAI-compatible model API | [Together AI](https://together.ai) (GLM), or Ollama locally | writing SQL and answers |
+| Embeddings API | Gemini `gemini-embedding-001` through Google's OpenAI-compatible endpoint | the table-notes search |
+| Redis (recommended) | [Upstash](https://upstash.com) | answer jobs, conversation memory, rate limits, live config |
+
+Without Redis the app still runs, but jobs and memory live in one process only, so polling won't work on a
+serverless host like Vercel.
+
+## 1. Run it locally
+
+```bash
+git clone https://github.com/Aditya23770/llm-sql-chatbot.git && cd llm-sql-chatbot
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env                                    # then fill it in, see the table below
+```
+
+Fill in at least `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` and `DATABASE_URL`. Every setting is described
+in `.env.example`. Never commit `.env`; it's in `.gitignore`.
+
+## 2. Load the demo data
+
+```bash
+python -m scripts.seed_healthcare --dry-run   # shows row counts, touches nothing
+python -m scripts.seed_healthcare             # creates a separate "healthcare" schema
+```
+
+It never touches the `public` schema, and the same seed always gives the same data. Then point the app at it
+in `.env`:
+
+```bash
+DB_SCHEMA=healthcare
+SCHEMA_HINTS_PATH=data/healthcare_schema_hints.json
+RUNTIME_CONFIG_PATH=config/runtime_config.healthcare.json
+```
+
+To use your own database instead, set `DB_SCHEMA` to your schema and write a hints file (column
+descriptions) and a schema rules file like the ones in `data/`. `python -m scripts.build_schema_rules`
+drafts the rules from a live schema.
+
+## 3. Build the search index
+
+The app searches short notes about each table (pgvector, in the same Postgres) to pick the right tables.
+Build it once, and again whenever the schema rules change:
+
+```bash
+python -m scripts.build_rag_index --dry-run   # shows the chunks it would embed
+python -m scripts.build_rag_index             # embeds them into rag.kb_chunks
+```
+
+On a deployed app you can do the same with the admin endpoint (needs `ADMIN_TOKEN` set on the server):
+
+```bash
+curl -X POST https://YOUR-APP.vercel.app/api/admin/rag/rebuild -H "X-Admin-Token: YOUR_ADMIN_TOKEN"
+```
+
+The index and the live search must use the same `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS`. If you change
+either, rebuild. Until the index exists, the app still answers, just without the table notes.
+
+## 4. Start it
+
+```bash
+uvicorn app.main:app --reload    # open http://localhost:8000
+pytest -q                        # the test suite, no network needed
+ruff check .                     # lint
+```
+
+## 5. Deploy on Vercel
+
+1. Import the repo in Vercel. The framework is FastAPI and the root directory is the repo root.
+2. Add Neon (Postgres) and Upstash (Redis) from the Storage tab, or paste your own `DATABASE_URL` and
+   `REDIS_URL`. Use Upstash's TCP URL (`rediss://...`), not the REST URL.
+3. Add the rest of the settings from `.env.example` under Settings > Environment Variables. Mark keys and
+   URLs with passwords as sensitive.
+4. Deploy, open `/api/health`, and check it reports `"llm": true` and `"redis": true`.
+5. Run the index rebuild curl above once.
+
+Optional: with `REDIS_URL` in your local `.env`, `python -m scripts.seed_config push --file
+config/runtime_config.healthcare.json` uploads prompt and limit changes without a redeploy (`show` and `diff`
+also work).
+
+## Measure it
+
+The evals call a deployed copy of the app. They need `EVAL_REFERENCE_ENABLED=true`, which turns on read-only
+endpoints that serve the reference answers. **Set it on a preview deployment only, never on production.**
+
+```bash
+# Latency, tokens, cost and accuracy on the 15 benchmark questions
+python -m benchmarks.run_agent_eval --url https://YOUR-PREVIEW.vercel.app \
+    --input-price 0.10 --output-price 0.40      # USD per 1M tokens for your model
+
+# Search quality: recall@k, precision@k, hit@k (k = 1, 3, 5) and MRR
+python -m benchmarks.run_retrieval_eval --url https://YOUR-PREVIEW.vercel.app
+
+# Safety: injections, data-change requests, off-topic questions
+python -m benchmarks.run_guardrail_eval
+```
+
+Results are written to `benchmarks/results/` (`agent-latest.md`, `retrieval-latest.md`, plus raw `.jsonl`).
+
+How retrieval is scored: each benchmark question has a reference SQL query, and the tables it reads are the
+right answer. Recall@k is the share of those tables found in the top k results; precision@k is the share of
+the top k results that are needed. A one-table question can score at most 1/k on precision.
+
+If your previews are behind Vercel's sign-in wall, run the evals against a local server
+(`--url http://localhost:8000`) with `EVAL_REFERENCE_ENABLED=true` in your local `.env`.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `/api/health` shows `"redis": false` | `REDIS_URL` is the REST URL, or has quotes or extra text around it |
+| Answers never mention table notes; logs say the index size doesn't match | rebuild the index after changing the embedding model or size |
+| "The assistant is not configured" | `DATABASE_URL` or the `LLM_*` settings are missing |
+| 429 errors | you hit the per-visitor or daily limit in the runtime config |

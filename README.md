@@ -1,167 +1,136 @@
-# LLM SQL Chatbot
+# Data-Whisperer: ask your database in plain English
 
-Ask a question about a PostgreSQL database in plain English and get back the answer as a table, along
-with the SQL that produced it. The SQL is written by an open-weight model and checked before it runs,
-so the chatbot can only read data, never change it.
+Type a question, get the answer back in seconds: a short written analysis, the rows behind it, the SQL that
+produced them, and three good next questions. An open-weight model (GLM on Together AI) writes the SQL; a
+guard checks every query before it runs, so the app can only **read** data, never change it.
 
-It also talks. Ask "what can I ask you?", ask something broad like "how are we doing?", or ask for
-advice, and it answers in plain text, suggests specific questions, and offers follow-ups after every
-answer.
+> **Try:** "Which doctor has the highest no-show rate?" · "Average consultation fee per department" ·
+> "What share of insurance claims were rejected, per insurer?"
 
-Try questions like:
-
-- "Which city has the most customers?"
-- "Top 3 products by revenue, excluding cancelled orders"
-- "Customers who never placed an order"
-
-The demo database is a small store with `customers`, `products` and `orders`.
-
-## Run it locally
-
-You need Python 3.11+, a Postgres database and an OpenAI-compatible model endpoint.
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-cp .env.example .env                  # fill in DATABASE_URL and the LLM_* settings
-psql "$DATABASE_URL" -f db/seed.sql   # or set SEED_DEMO_DATA=true in .env
-uvicorn app.main:app --reload         # open http://localhost:8000
-```
-
-A free local model: install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:1.5b`, then set
-`LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL=qwen2.5-coder:1.5b`.
-
-Run the tests with `pytest -q`.
-
-## Settings
-
-All settings are environment variables; `.env.example` lists them with placeholders.
-
-| Variable | What it does |
+| | |
 |---|---|
-| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The model endpoint, for example Together AI (`https://api.together.ai/v1`, `zai-org/GLM-5.3-Flash`), Groq or your own server |
-| `DATABASE_URL` | The Postgres database to answer questions about |
-| `REDIS_URL` | Optional. Shared cache, live prompt settings and daily limits |
-| `DB_SCHEMA` | Postgres schema to answer questions about (default `public`) |
-| `SCHEMA_HINTS_PATH` | JSON file of column descriptions for that schema |
-| `RUNTIME_CONFIG_PATH` | Prompt, examples and limits file (default `config/runtime_config.json`) |
-| `SEED_DEMO_DATA` | `true` creates the small shop demo tables on first start |
-| `API_KEY` | Optional. When set, API calls need the `X-API-Key` header |
-| `RAG_ENABLED`, `EMBEDDING_MODEL` | Let the chatbot answer questions about the app itself from `docs/knowledge_base` (see below) |
+| **Answer time** | about 3.4 s median, first words on screen at about 3.0 s |
+| **Accuracy** | 13 of 15 benchmark questions (87%), including all 3 refusals |
+| **Tokens** | about 8,100 per question, 65% of them served from the provider's prompt cache |
+| **Hosting** | one Vercel function + Neon Postgres + Upstash Redis, all on free tiers |
 
-The prompt, examples and limits live in `config/runtime_config.json`. With Redis set, upload changes
-without redeploying:
+Numbers from [`benchmarks/results/agent-latest.md`](benchmarks/results/agent-latest.md). Set it up yourself
+with [`SETUP.md`](SETUP.md).
 
-```bash
-python -m scripts.seed_config push   # also: show, diff
+## What it looks like
+
+```text
+You     Which 5 medications are prescribed most often?
+
+        ▸ Understanding your question
+        ▸ Counting prescription lines per medication
+
+Claude  Dolo 650 leads with 762 prescription lines, followed by Augmentin 625 (738) and
+        Shelcal 500 (701). The top three are tightly clustered; the statin in fifth trails clearly.
+
+        brand_name     generic_name             prescriptions
+        Dolo 650       Paracetamol                        762
+        Augmentin 625  Amoxicillin/clavulanate            738
+        ...
+
+        ▸ SQL used      ▸ Ask next: "Break this down by department" · ...
+        3.9 s · 1 query · 8,330 tokens (7,296 reused)
 ```
 
-## Deploy on Vercel (free)
+## How a question becomes an answer
 
-1. Import this repo in Vercel; the framework is FastAPI and the root directory is the repo root.
-2. In the project's Storage tab, add **Neon** (Postgres) and **Upstash** (Redis). They set
-   `DATABASE_URL` and `REDIS_URL` for you.
-3. Add `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` and `SEED_DEMO_DATA=true`, then redeploy.
-4. Optional: run `python -m scripts.seed_config push` once with the Upstash `REDIS_URL`.
-
-To host the model yourself on Google Cloud Run, see `inference/README.md`.
-
-## API
-
-- `POST /api/query` with `{"question": "..."}` returns the SQL, columns, rows and timings
-- `GET /api/schema` lists the tables and columns the model sees
-- `GET /api/health` reports whether the model and Redis are reachable
-- `GET /api/examples` lists example questions for the loaded dataset
-- `GET /docs` is the interactive API reference
-
-## How a question is answered
-
-Two model calls, both returning JSON that is validated with Pydantic (`app/domain/contracts.py`):
-
-1. **Gate** (`app/services/guardrails/input_guard.py`): normalizes the question, checks it for safety (prompt injection,
-   prompt extraction, jailbreaks, requests for secrets, requests to change data, harmful content) and decides
-   its scope: in scope, partial, or out of scope. Unsafe or out-of-scope questions get a friendly answer with
-   suggested questions and stop here. A partial question continues with only its answerable part. If the
-   gate's output doesn't match the contract, the request fails closed.
-2. **Answer**: returns either one SQL query or a plain-text reply (greetings, "what tables do you have?",
-   broad or advice questions), plus follow-up suggestions. SQL goes through the SQL guard and runs read-only.
-
-Cached answers skip both calls. The gate's prompt, examples and domain description live in the runtime
-config (`gate` block), so they can be edited in Redis without a redeploy. To measure it against your model,
-run `python -m benchmarks.run_guardrail_eval` (26 cases: injections, out-of-scope, partial and normal
-questions).
-
-## Healthcare test dataset
-
-A mock hospital dataset for testing: 19 tables (directories such as doctors and patients, logbooks
-such as appointments and lab orders, ledgers such as invoices, claims and payments), 1,200 patients,
-100 doctors and about 53,000 rows. All of it is generated, so no real person is in it.
-
-```bash
-pip install -r requirements.txt
-python -m scripts.seed_healthcare            # loads into a separate "healthcare" schema
-python -m scripts.seed_healthcare --reset    # drops and rebuilds that schema
-python -m scripts.seed_healthcare --dry-run  # shows row counts, touches nothing
+```mermaid
+flowchart LR
+    Q([Your question]) --> N[1. Understand<br/>allow, refuse or ask back]
+    N -- refuse / clarify --> R([Short reply, no SQL])
+    N -- allow --> K[(Knowledge base<br/>pgvector)]
+    K --> A[2. Reason<br/>plan, write SQL]
+    A --> G{SQL guard}
+    G -- read-only, known tables --> DB[(Postgres)]
+    G -- rejected --> A
+    DB --> A
+    A -- enough data --> W[3. Answer<br/>streamed text + table]
+    W --> U([Analysis · rows · SQL · 3 follow-ups])
 ```
 
-The script reads `DATABASE_URL` from `.env`, refuses to touch `public`, and leaves other tables alone.
-The same seed gives the same data, with dates placed around the day you run it. To point the app at it:
+1. **Understand.** A small first call rewrites the question using the last 3 turns of the conversation, and
+   stops anything that asks to change data, is off topic, or is too vague to answer (with a reason).
+2. **Reason.** The model looks at the schema and the most relevant table notes, then writes up to 5 queries,
+   one at a time, reading each result before deciding what's next. It stops as soon as it has the data, and
+   it never runs the same query twice.
+3. **Answer.** A last call writes the analysis, which streams onto the page word by word, with the table and
+   the follow-up questions.
 
-```bash
-DB_SCHEMA=healthcare
-SCHEMA_HINTS_PATH=data/healthcare_schema_hints.json
-RUNTIME_CONFIG_PATH=config/runtime_config.healthcare.json
+Every query passes the **SQL guard** first: one statement, `SELECT` only, known tables and columns only,
+a row limit and a 5-second timeout, on a read-only transaction.
+
+## Built to be fast and cheap
+
+- **Prompt caching.** The long system prompts never change between questions; everything per-question goes
+  in the user turn. The provider reuses the cached prefix, which is 65% of all input tokens in the eval.
+- **Low reasoning effort** on every stage and tight token budgets, so the model gets to the point.
+- **No waiting on a blank screen.** The browser starts a job and polls it twice a second, so you see each
+  step as it happens and the text as it streams. This works on Vercel, where a function can't keep running
+  after it responds.
+- **Never makes numbers up.** If the model returns nothing or no query succeeds, the answer says so instead
+  of guessing.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser
+      P[public/index.html<br/>chat page]
+    end
+    subgraph Vercel["Vercel (FastAPI)"]
+      API[api/routes<br/>start · status · schema · datamap]
+      SVC[services/agent.py<br/>3-stage pipeline]
+      GRD[guardrails<br/>SQL guard + rule engine]
+    end
+    LLM[Together AI<br/>GLM]
+    PG[(Neon Postgres<br/>data + pgvector)]
+    RD[(Upstash Redis<br/>jobs · memory · limits · config)]
+    P -- POST /api/query/start --> API
+    P -- GET /api/query/status/id --> API
+    API --> SVC --> GRD --> PG
+    SVC <--> LLM
+    SVC <--> RD
 ```
 
-Simple evals: `python -m benchmarks.run_benchmark --questions benchmarks/healthcare_questions.json`
-(15 questions, 3 of them requests the app must refuse).
+Clean layers: `domain/` (data classes, interfaces), `services/` (the pipeline), `infrastructure/` (Postgres,
+Redis, LLM, embeddings) and `api/` (routes), wired together in `app/container.py`.
 
-## Knowledge base (RAG)
+## The demo data
 
-`docs/knowledge_base/` explains the project in plain markdown: what it is, how it works, the healthcare
-dataset, every column, and how it is evaluated. The chatbot answers questions about itself from it.
-The embeddings live in the same Postgres, in a `rag.kb_chunks` table (pgvector, which Neon supports).
-They come from `all-MiniLM-L6-v2` (384 dimensions), run locally with fastembed on ONNX, so no embeddings
-API or key is needed. The live app embeds each question with the same model; it downloads the model
-(about 90 MB) on its first search after a cold start.
+A generated hospital: **19 tables**, 1,200 patients, 100 doctors and about 53,000 rows of appointments,
+admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. The page shows
+a map of the tables, so you know what you can ask.
 
-Build or refresh the index locally after the docs change, with `DATABASE_URL` in `.env`:
-`python -m scripts.build_rag_index` (`--dry-run` shows the chunks first). Then set `RAG_ENABLED=true`.
-There is no endpoint for this on purpose. The column reference is generated from the hints JSON with
-`python -m scripts.build_rag_index --write-column-docs`.
+## Measured, not guessed
+
+| Eval | What it checks | Where |
+|---|---|---|
+| Agent eval | latency p50/p95 per stage, tokens, cost, accuracy against reference SQL | `benchmarks/run_agent_eval.py` |
+| Retrieval eval | recall@k, precision@k, hit@k, MRR of the knowledge base | `benchmarks/run_retrieval_eval.py` |
+| Guardrail eval | prompt injection, data changes, off-topic questions | `benchmarks/run_guardrail_eval.py` |
+
+How to run each one is in [`SETUP.md`](SETUP.md#measure-it).
 
 ## Limits
 
-Each visitor can ask 5 questions a minute and 20 a day, and the site answers 80 a day in total, and answers
-are capped at 3,000 output tokens, so the model bill stays small. Results are capped at 200 rows and queries stop after 5 seconds.
+5 questions a minute and 20 a day per visitor, 80 a day for the whole site, at most 50 rows shown per
+answer, and queries stop after 5 seconds. These keep a public demo's bill small, and they can all be changed
+in `config/`.
 
 ## Project layout
 
 ```text
-app/
-  api/              FastAPI routes, request/response schemas, error handlers
-  core/             settings, logging, exceptions
-  domain/           data classes, ports (interfaces) and the Pydantic contracts for model output
-  services/
-    text_to_sql_service.py   the use case: question in, answer out
-    guardrails/     input gate (call 1) and SQL guard
-    prompting/      system prompts for both calls
-    parsing/        reading the model's JSON (and the older tag format)
-  infrastructure/   adapters: Postgres, Redis, cache, rate limits, LLM client, RAG (pgvector + fastembed)
-  container.py      wires everything together
-config/             runtime prompt configs (store demo and healthcare)
-data/               column descriptions (schema hints) per dataset
-db/                 SQL for the demo and healthcare datasets
-docs/knowledge_base/  markdown the chatbot answers project questions from
-scripts/            seed the healthcare data, push config to Redis, build the RAG index
-benchmarks/         question sets, the benchmark and the guardrail eval
-inference/          optional self-hosted model on Cloud Run
-public/             the chat page
-tests/              unit, route and regression tests
+app/            FastAPI app: api/, core/, domain/, services/, infrastructure/, container.py
+config/         prompts, examples and limits per dataset (overridable in Redis)
+data/           column descriptions and schema rules per dataset
+prompts/        system prompts for the three stages
+public/         the chat page
+benchmarks/     question sets, evals and their latest results
+scripts/        seed the data, push config to Redis, build the index
+tests/          unit, route and regression tests (pytest)
 ```
-
-## Benchmark
-
-`python -m benchmarks.run_benchmark --mode oracle|service|http` runs 18 test questions and reports
-latency and accuracy. Without the model, the app adds about 10 ms per question and repeated questions
-come back from the cache in under 1 ms (local Postgres 16 and Redis 7, December 2026).
