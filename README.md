@@ -75,6 +75,23 @@ To host the model yourself on Google Cloud Run, see `inference/README.md`.
 - `GET /api/examples` lists example questions for the loaded dataset
 - `GET /docs` is the interactive API reference
 
+## How a question is answered
+
+Two model calls, both returning JSON that is validated with Pydantic (`app/domain/contracts.py`):
+
+1. **Gate** (`app/services/input_guard.py`): normalizes the question, checks it for safety (prompt injection,
+   prompt extraction, jailbreaks, requests for secrets, requests to change data, harmful content) and decides
+   its scope: in scope, partial, or out of scope. Unsafe or out-of-scope questions get a friendly answer with
+   suggested questions and stop here. A partial question continues with only its answerable part. If the
+   gate's output doesn't match the contract, the request fails closed.
+2. **Answer**: returns either one SQL query or a plain-text reply (greetings, "what tables do you have?",
+   broad or advice questions), plus follow-up suggestions. SQL goes through the SQL guard and runs read-only.
+
+Cached answers skip both calls. The gate's prompt, examples and domain description live in the runtime
+config (`gate` block), so they can be edited in Redis without a redeploy. To measure it against your model,
+run `python -m benchmarks.run_guardrail_eval` (26 cases: injections, out-of-scope, partial and normal
+questions).
+
 ## Healthcare test dataset
 
 A mock hospital dataset for testing: 19 tables (directories such as doctors and patients, logbooks

@@ -21,6 +21,10 @@ class LLMUnavailableError(ChatbotError):
     """The inference server could not be reached or returned an error."""
 
 
+class GuardrailUnavailableError(ChatbotError):
+    """The safety and scope check could not run or returned something unreadable. Fails closed."""
+
+
 class QueryExecutionError(ChatbotError):
     """The database rejected the generated SQL."""
 

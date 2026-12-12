@@ -21,6 +21,8 @@ class QueryResponse(BaseModel):
     notice: str | None = None
     reply: str | None = None
     suggestions: list[str] = []
+    scope_note: str | None = None  # set when only part of the question was in scope
+    guard: dict[str, Any] | None = None  # the gate's verdict: safe, category, scope, intent
     timings_ms: dict[str, int] = {}
     prompt_version: str | None = None
 

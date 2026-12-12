@@ -6,7 +6,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.domain.entities import FewShotExample, GenerationOptions, PromptConfig, RateLimitConfig, RuntimeConfig
+from app.domain.contracts import GateResponse
+from app.domain.entities import (
+    FewShotExample,
+    GateConfig,
+    GateExample,
+    GenerationOptions,
+    PromptConfig,
+    RateLimitConfig,
+    RuntimeConfig,
+)
 from app.domain.ports import ConfigRepository
 
 logger = logging.getLogger(__name__)
@@ -38,6 +47,21 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
         rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
+        gate=_gate(data.get("gate") or {}),
+    )
+
+
+def _gate(gate: dict[str, Any]) -> GateConfig:
+    examples = tuple(GateExample(question=e["question"], output=e["output"]) for e in gate.get("examples", ()))
+    for example in examples:  # every example must itself satisfy the contract the model is held to
+        GateResponse.model_validate(example.output)
+    return GateConfig(
+        enabled=bool(gate.get("enabled", False)),
+        max_tokens=int(gate.get("max_tokens", 500)),
+        role=gate.get("role", ""),
+        domain=gate.get("domain", ""),
+        instructions=tuple(gate.get("instructions", ())),
+        examples=examples,
     )
 
 

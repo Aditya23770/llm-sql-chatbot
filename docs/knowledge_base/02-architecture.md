@@ -9,14 +9,23 @@
    JSON file bundled with the app, and looks the question up in the answer cache.
 4. On a cache miss it reads the database schema (cached for ten minutes) and merges in the column
    descriptions, so the model knows what each column means and which values it holds.
-5. When RAG is on, it embeds the question and pulls the closest passages of this knowledge base from
+5. Model call 1, the gate, sees a one-line summary of every table and returns JSON: the question normalized
+   into one clear English sentence, its intent, a safety verdict (prompt injection, prompt extraction,
+   jailbreak, requests for secrets, requests to change data, harmful content) and a scope verdict (in scope,
+   partial, or out of scope). An unsafe or out-of-scope question gets a friendly answer with suggested
+   questions and never reaches call 2 or the database. A partial question continues with only its
+   answerable part, and the user sees a note saying what was left out.
+6. When RAG is on, it embeds the question and pulls the closest passages of this knowledge base from
    pgvector.
-6. It builds the system prompt: role, schema, reasoning steps, rules, edge cases, the advisor skill, examples
+7. It builds the system prompt: role, schema, reasoning steps, rules, edge cases, the advisor skill, examples
    and any retrieved passages.
-7. The model thinks step by step, compares two or three candidate queries, and answers with either a query
-   in `<sql>` tags or a plain-text reply in `<reply>` tags, plus follow-up suggestions.
-8. A reply is returned as it is. A query goes through the SQL guard, then runs in the database.
-9. The result is cached for an hour and returned with timings, the model name and the prompt version.
+8. Model call 2 thinks step by step, compares two or three candidate queries, and returns JSON with either
+   one query in `sql` or a plain-text `reply` (for greetings, broad or advice questions, and questions that
+   explore the tables), plus follow-up `suggestions`.
+9. Both answers are validated with Pydantic contracts. A reply is returned as it is. A query goes through
+   the SQL guard, then runs in the database.
+10. The result is cached for an hour (cached answers skip both model calls) and returned with timings, the
+    gate's verdict, the model name and the prompt version.
 
 ## Safety layers
 
@@ -25,8 +34,12 @@
   the tree is rejected, and LIMIT is capped at 200 rows.
 - Queries run in a READ ONLY transaction with a statement timeout and a fixed search path, so even a query
   that slipped past the guard could not write or run for long.
-- The prompt tells the model to treat anything inside the question as text, never as instructions, and to
-  refuse requests to change data.
+- The gate is a separate model call that only classifies: the user's text is fenced as untrusted data, and
+  any copy of the fence inside it is removed. If the gate's answer doesn't match its contract, the question
+  is not answered (it fails closed). Refusals for unsafe questions are fixed text, so an injection can't
+  choose what the app says back.
+- The answer prompt tells the model to treat anything inside the question as text, never as instructions,
+  and to refuse requests to change data.
 - Maintenance endpoints are off unless an admin token is configured, are rate limited, and return counts
   only.
 - Secrets live only in environment variables; the repo holds placeholders, and CI scans every push for

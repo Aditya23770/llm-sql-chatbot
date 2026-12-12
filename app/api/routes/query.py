@@ -28,6 +28,8 @@ async def query(body: QueryRequest, container: Container = Depends(get_container
         notice=extra.pop("notice", None),
         reply=result.reply or None,
         suggestions=list(result.suggestions),
+        scope_note=extra.pop("scope_note", None),
+        guard=extra.pop("guard", None),
         prompt_version=extra.pop("prompt_version", None),
         timings_ms={k: int(v) for k, v in extra.items() if k.endswith("_ms")},
     )

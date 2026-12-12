@@ -23,7 +23,8 @@ async def test_output_is_capped_at_3000_tokens(config):
 async def test_has_a_conversational_example_and_an_advisor_skill(config):
     assert any(s.reply and "ask" in s.question.lower() for s in config.prompt.few_shots)
     assert len(config.prompt.advisor) >= 5
-    assert "<reply>" in config.prompt.output_format and "<suggestions>" in config.prompt.output_format
+    fmt = config.prompt.output_format
+    assert all(f'"{key}"' in fmt for key in ("reasoning", "sql", "reply", "suggestions"))
 
 
 async def test_every_sql_example_passes_the_guard(config):

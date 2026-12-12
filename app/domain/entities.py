@@ -64,6 +64,7 @@ class QueryResult:
 class GenerationOptions:
     max_tokens: int = 512
     temperature: float = 0.0
+    json_mode: bool = False  # ask the server for a JSON object (response_format), when it supports it
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,24 @@ class PromptConfig:
 
 
 @dataclass(frozen=True)
+class GateExample:
+    question: str
+    output: dict[str, Any]  # a GateResponse as JSON
+
+
+@dataclass(frozen=True)
+class GateConfig:
+    """Call 1: normalize the question, check it for safety, decide its scope. Off unless the config enables it."""
+
+    enabled: bool = False
+    max_tokens: int = 500
+    role: str = ""
+    domain: str = ""
+    instructions: tuple[str, ...] = ()
+    examples: tuple[GateExample, ...] = ()
+
+
+@dataclass(frozen=True)
 class RateLimitConfig:
     per_ip_per_minute: int = 10
     per_ip_per_day: int = 50
@@ -104,3 +123,4 @@ class RuntimeConfig:
     rate_limits: RateLimitConfig
     max_result_rows: int = 200
     max_question_length: int = 500
+    gate: GateConfig = field(default_factory=GateConfig)

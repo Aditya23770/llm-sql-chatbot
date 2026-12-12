@@ -36,8 +36,14 @@ class OpenAICompatibleClient(LLMClient):
             "max_tokens": options.max_tokens,
             "temperature": options.temperature,
         }
+        if options.json_mode:
+            body["response_format"] = {"type": "json_object"}
         try:
             response = await self._http.post("/chat/completions", json=body)
+            if response.status_code == 400 and "response_format" in body:
+                # Some servers or models reject JSON mode; the prompt still asks for JSON, so retry without it.
+                body.pop("response_format")
+                response = await self._http.post("/chat/completions", json=body)
             response.raise_for_status()
             data = response.json()
             text = data["choices"][0]["message"]["content"] or ""
