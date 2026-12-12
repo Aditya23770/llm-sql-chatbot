@@ -237,12 +237,18 @@ const PULSE = '<svg viewBox="0 0 64 22" aria-hidden="true"><path d="M1 11h16l4-8
 // Numbers line up on the right in tables. Model-written cells are strings, so they're checked by shape.
 const NUMBER_LIKE = /^[-+]?[₹$€£]?\s?\d[\d,]*(\.\d+)?\s?(%|k|m|bn|cr|lakh|crore)?$/i;
 
+// Column names from a query arrive as snake_case (waiting_time); show them as words (Waiting time).
+function headerLabel(name) {
+  const words = String(name).replace(/_+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : String(name);
+}
+
 // A table that scrolls sideways (and down, if long) inside its own box. Cells are set as text, never HTML.
 function grid(columns, rows, label) {
   const scroll = el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": label });
   const t = el("table"); const tr = el("tr");
   const numeric = columns.map((_, i) => rows.length > 0 && rows.every((r) => r[i] === null || r[i] === undefined || r[i] === "" || typeof r[i] === "number" || NUMBER_LIKE.test(String(r[i]).trim())));
-  columns.forEach((c, i) => tr.appendChild(el("th", numeric[i] ? { scope: "col", class: "num" } : { scope: "col" }, c)));
+  columns.forEach((c, i) => tr.appendChild(el("th", numeric[i] ? { scope: "col", class: "num" } : { scope: "col" }, headerLabel(c))));
   const thead = el("thead"); thead.appendChild(tr); t.appendChild(thead);
   const tbody = el("tbody");
   rows.forEach((row) => {
