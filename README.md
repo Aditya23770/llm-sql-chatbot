@@ -103,8 +103,8 @@ Redis, LLM, embeddings) and `api/` (routes), wired together in `app/container.py
 ## The demo data
 
 A generated hospital: **19 tables**, 1,200 patients, 100 doctors and about 53,000 rows of appointments,
-admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. The page shows
-a map of the tables, so you know what you can ask.
+admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. Ask
+"What kind of questions can I ask you?" and it tells you what it holds.
 
 ## Measured, not guessed
 
