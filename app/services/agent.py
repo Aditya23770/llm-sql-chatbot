@@ -60,6 +60,11 @@ _NO_DATA_NOTE = (
     "No query returned data for this question. Do not state any figures. Say plainly what you could not find, "
     "and ask one short question that would help, then give the suggestions block."
 )
+def _sql_key(sql: str) -> str:
+    """Whitespace-, case- and semicolon-insensitive form of a query, used to spot repeats."""
+    return " ".join(sql.strip().rstrip(";").split()).lower()
+
+
 _EMPTY_ANSWER = "I couldn't put an answer together for that. Could you rephrase or narrow the question?"
 
 
@@ -169,6 +174,7 @@ class AgentService:
         truncated = False
         model_name = model.name
         guard = SQLGuard(max_rows=self._row_cap)
+        seen_sql: set[str] = set()
 
         for step in range(self._max_calls):
             completion = await self._gather_turn(messages, model, usage)
@@ -187,6 +193,10 @@ class AgentService:
                 continue
 
             # action.kind == "sql"
+            key = _sql_key(action.sql)
+            if key in seen_sql and queries:  # the model is repeating itself: it already has this result, so answer
+                break
+            seen_sql.add(key)
             usage.tool_calls += 1
             observation, cols, rows, trunc = await self._run_sql(action.sql, guard, usage)
             messages.append({"role": "user", "content": observation})

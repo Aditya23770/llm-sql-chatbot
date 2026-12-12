@@ -243,3 +243,21 @@ async def test_system_prompts_are_identical_across_questions_for_prefix_caching(
     await _service(second, memory=memory).run("a different follow-up", session_id="s1")
     for a, b in zip(first.message_log, second.message_log, strict=True):
         assert a[0] == b[0]  # system turn byte-identical; history and knowledge live in the user turn
+
+
+async def test_repeated_query_ends_the_search_instead_of_running_again():
+    sql = '<sql purpose="display">SELECT appointment_id FROM appointments;</sql>'
+    llm = ScriptedLLM(
+        turns=[
+            "<decision>allow</decision><normalized>completed appointments</normalized><message></message>",
+            sql,
+            '<sql purpose="display">select  appointment_id from appointments</sql>',  # same query, new spacing
+            sql,
+        ],
+        final=FINAL,
+    )
+    executor = FakeExecutor()
+    answer = await _service(llm, executor).run("show them", session_id="s1")
+    assert len(executor.executed) == 1
+    assert answer.usage["tool_calls"] == 1
+    assert answer.analysis == "Here is what the data shows."

@@ -39,7 +39,11 @@ class PgVectorKnowledgeBase(KnowledgeBase):
                 rows = result.mappings().all()
                 await conn.rollback()
         except Exception as exc:
-            logger.warning("knowledge base search failed (%s); answering without it", exc.__class__.__name__)
+            if "dimension" in str(exc).lower():
+                logger.warning("knowledge base search failed: the index was built with a different embedding size "
+                               "than the current embedding model; rebuild it with POST /api/admin/rag/rebuild")
+            else:
+                logger.warning("knowledge base search failed (%s); answering without it", exc.__class__.__name__)
             return []
         return [KnowledgeChunk(r["source"], r["heading"], r["content"]) for r in rows]
 
