@@ -19,7 +19,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.infrastructure.config.repositories import parse_runtime_config, runtime_config_key
-from app.infrastructure.redis_client import create_redis_client
+from app.infrastructure.redis.client import create_redis_client
 
 
 def _pretty(document: dict) -> str:

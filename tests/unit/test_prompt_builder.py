@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from app.services.prompt_builder import PromptBuilder
+from app.services.prompting.prompt_builder import PromptBuilder
 from tests.fakes import DEMO_SCHEMA, default_config
 
 

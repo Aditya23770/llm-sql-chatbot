@@ -12,11 +12,11 @@ from app.core.exceptions import InvalidQuestionError
 from app.domain.contracts import AnswerResponse
 from app.domain.entities import Completion, QueryResult, RuntimeConfig
 from app.domain.ports import Cache, ConfigRepository, KnowledgeBase, LLMClient, QueryExecutor, SchemaRepository
-from app.services.input_guard import InputGuard
-from app.services.json_output import ModelOutputError, parse_model_json
-from app.services.prompt_builder import PromptBuilder
-from app.services.reply_parser import extract_reply, extract_suggestions
-from app.services.sql_guard import SQLGuard
+from app.services.guardrails.input_guard import InputGuard
+from app.services.guardrails.sql_guard import SQLGuard
+from app.services.parsing.json_output import ModelOutputError, parse_model_json
+from app.services.parsing.reply_parser import extract_reply, extract_suggestions
+from app.services.prompting.prompt_builder import PromptBuilder
 
 logger = logging.getLogger(__name__)
 

@@ -11,8 +11,8 @@ from app.core.exceptions import GuardrailUnavailableError
 from app.domain.contracts import GateResponse
 from app.domain.entities import Completion, DatabaseSchema, GenerationOptions, RuntimeConfig
 from app.domain.ports import LLMClient
-from app.services.json_output import ModelOutputError, parse_model_json
-from app.services.prompt_builder import PromptBuilder
+from app.services.parsing.json_output import ModelOutputError, parse_model_json
+from app.services.prompting.prompt_builder import PromptBuilder
 
 logger = logging.getLogger(__name__)
 
