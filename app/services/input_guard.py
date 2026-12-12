@@ -34,7 +34,8 @@ class InputGuard:
                     schema: DatabaseSchema) -> tuple[GateResponse, Completion]:
         system_prompt = self._prompt_builder.build_gate_prompt(config.gate, schema)
         options = GenerationOptions(max_tokens=config.gate.max_tokens, temperature=0.0,
-                                    json_mode=config.generation.json_mode)
+                                    json_mode=config.generation.json_mode,
+                                    reasoning_effort=config.generation.reasoning_effort)
         completion = await self._llm.complete(system_prompt, self._prompt_builder.gate_user_message(question),
                                               options)
         try:

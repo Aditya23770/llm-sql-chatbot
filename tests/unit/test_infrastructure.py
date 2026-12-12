@@ -71,7 +71,7 @@ async def test_store_prompt_in_redis_is_ignored_by_a_healthcare_deployment():
     healthcare_file = FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json")
     repo = RedisConfigRepository(FakeRedis({REDIS_CONFIG_KEY: json.dumps(store)}), healthcare_file,
                                  key=runtime_config_key("healthcare"))
-    assert (await repo.get_runtime_config()).prompt.version.endswith(".hc3")
+    assert (await repo.get_runtime_config()).prompt.version.endswith(".hc4")
 
 
 @pytest.mark.parametrize("shot", [
@@ -106,3 +106,38 @@ async def test_llm_client_asks_for_json_and_retries_without_it_when_rejected():
     await client.complete("s", "u", GenerationOptions(json_mode=True))
     await client.aclose()
     assert bodies[0]["response_format"] == {"type": "json_object"} and "response_format" not in bodies[1]
+
+
+async def test_llm_client_sends_reasoning_effort_and_drops_it_when_rejected():
+    import json
+
+    import httpx
+
+    from app.domain.entities import GenerationOptions
+    from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
+
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "reasoning_effort" in body:
+            return httpx.Response(400, json={"error": "unknown parameter"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    client = OpenAICompatibleClient("http://llm.invalid/v1", "m", transport=httpx.MockTransport(handler))
+    await client.complete("s", "u", GenerationOptions(json_mode=True, reasoning_effort="low"))
+    await client.aclose()
+    assert bodies[0]["reasoning_effort"] == "low" and "reasoning_effort" not in bodies[1]
+
+
+def test_bundled_configs_ask_for_low_reasoning_and_short_answers():
+    import json as _json
+
+    from app.core.config import PROJECT_ROOT
+
+    for name in ("runtime_config.json", "runtime_config.healthcare.json"):
+        data = _json.loads((PROJECT_ROOT / "config" / name).read_text(encoding="utf-8"))
+        assert data["generation"]["reasoning_effort"] == "low"
+        assert "one short line" in data["prompt"]["output_format"]
+        assert all(len(s.get("reasoning") or "") <= 170 for s in data["prompt"]["few_shots"])

@@ -46,7 +46,7 @@ class PromptBuilder:
         ]
         if cot:
             sections.append(self._section(
-                "How to think (consider several candidate queries, then pick the best one)",
+                "How to think (silently: consider several candidate queries, then pick the best one)",
                 _numbered(config.reasoning_steps),
             ))
         sections += [
