@@ -1,130 +1,77 @@
-# Data-Whisperer — LLM SQL Chatbot
+# LLM SQL Chatbot
 
-Ask questions about your data in plain English. The app converts natural language into PostgreSQL queries using an LLM, executes them, and returns results.
+Ask a question about a PostgreSQL database in plain English and get back the answer as a table, along
+with the SQL that produced it. The SQL is written by an open-weight model and checked before it runs,
+so the chatbot can only read data, never change it.
 
----
+Try questions like:
 
-## Architecture
+- "Which city has the most customers?"
+- "Top 3 products by revenue, excluding cancelled orders"
+- "Customers who never placed an order"
 
+The demo database is a small store with `customers`, `products` and `orders`.
+
+## Run it locally
+
+You need Python 3.11+, a Postgres database and an OpenAI-compatible model endpoint.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env                  # fill in DATABASE_URL and the LLM_* settings
+psql "$DATABASE_URL" -f db/seed.sql   # or set SEED_DEMO_DATA=true in .env
+uvicorn app.main:app --reload         # open http://localhost:8000
 ```
-User (Streamlit UI)
-  └── POST /query ──► FastAPI backend (Render)
-                          ├── Redis (Upstash) — query result cache
-                          ├── ChromaDB (in-process) — RAG schema retrieval
-                          ├── LLM (Groq / OpenAI / Anthropic) — SQL generation
-                          └── PostgreSQL (Neon) — query execution
-```
 
-**Request flow:**
-1. Check Redis cache (cache key = SHA256 of provider + query) — return immediately on hit
-2. ChromaDB semantic search → retrieve relevant column descriptions
-3. Build prompt: full schema + RAG columns + user query → LLM → raw SQL
-4. Execute SQL on PostgreSQL → return results + cache them
+A free local model: install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:1.5b`, then set
+`LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL=qwen2.5-coder:1.5b`.
 
----
+Run the tests with `pytest -q`.
 
-## Tech Stack
+## Settings
 
-| Layer | Technology |
+All settings are environment variables; `.env.example` lists them with placeholders.
+
+| Variable | What it does |
 |---|---|
-| Backend | FastAPI, Python 3.11, Uvicorn |
-| Frontend | Streamlit |
-| Database | PostgreSQL (Neon.tech) |
-| Cache | Redis (Upstash) |
-| RAG / Vector store | ChromaDB + sentence-transformers (all-MiniLM-L6-v2) |
-| LLM providers | Groq (llama3-8b-8192), OpenAI (gpt-4o), Anthropic (claude-sonnet-4-6) |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The model endpoint, for example Groq (`https://api.groq.com/openai/v1`, `openai/gpt-oss-20b`) or your own server |
+| `DATABASE_URL` | The Postgres database to answer questions about |
+| `REDIS_URL` | Optional. Shared cache, live prompt settings and daily limits |
+| `SEED_DEMO_DATA` | `true` creates the demo tables on first start |
+| `API_KEY` | Optional. When set, API calls need the `X-API-Key` header |
 
----
-
-## Project Structure
-
-```
-llm-sql-chatbot/
-├── app/                    # FastAPI backend
-│   ├── api/routes/         # HTTP endpoints (health, query, admin)
-│   ├── clients/            # LLM, database, and cache adapters
-│   ├── core/               # Config, security, logging
-│   ├── models/             # Pydantic request/response schemas
-│   ├── prompts/            # SQL generation prompt template
-│   └── services/           # Business logic: query handler, RAG, SQL extractor
-├── ui/                     # Streamlit frontend
-├── rag/                    # schema_definitions.json (RAG source of truth)
-├── requirements.txt        # Backend dependencies
-├── render.yaml             # Render deploy config
-└── .env.example            # Environment variable template
-```
-
----
-
-## Local Setup
-
-### 1. Clone and install
+The prompt, examples and limits live in `config/runtime_config.json`. With Redis set, upload changes
+without redeploying:
 
 ```bash
-git clone https://github.com/Aditya23770/llm-sql-chatbot
-cd llm-sql-chatbot
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+python -m scripts.seed_config push   # also: show, diff
 ```
 
-### 2. Configure environment
+## Deploy on Vercel (free)
 
-```bash
-cp .env.example .env
-# Fill in your keys in .env
-```
+1. Import this repo in Vercel; the framework is FastAPI and the root directory is the repo root.
+2. In the project's Storage tab, add **Neon** (Postgres) and **Upstash** (Redis). They set
+   `DATABASE_URL` and `REDIS_URL` for you.
+3. Add `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` and `SEED_DEMO_DATA=true`, then redeploy.
+4. Optional: run `python -m scripts.seed_config push` once with the Upstash `REDIS_URL`.
 
-Required env vars (see `.env.example` for all options):
-- `GROQ_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`
-- `DB_URL` — `postgresql+asyncpg://user:pass@host/db`
-- `REDIS_URL` — `redis://localhost:6379` or Upstash `rediss://...`
-- `API_KEY` — any secret string to protect the endpoints
-
-### 3. Run the backend
-
-```bash
-uvicorn app.main:app --reload
-# http://localhost:8000
-```
-
-ChromaDB schema ingestion runs automatically on first startup.
-
-### 4. Run the frontend
-
-```bash
-cd ui
-pip install -r requirements.txt
-BACKEND_URL=http://localhost:8000 API_KEY=your_key streamlit run app.py
-# http://localhost:8501
-```
-
----
+To host the model yourself on Google Cloud Run, see `inference/README.md`.
 
 ## API
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/health` | — | Liveness check |
-| POST | `/query` | `X-API-Key` | Natural language → SQL → results |
-| POST | `/admin/reload-schema` | `X-API-Key` | Force ChromaDB re-ingestion |
+- `POST /api/query` with `{"question": "..."}` returns the SQL, columns, rows and timings
+- `GET /api/schema` lists the tables and columns the model sees
+- `GET /api/health` reports whether the model and Redis are reachable
+- `GET /docs` is the interactive API reference
 
-**POST /query** example:
-```json
-// Request
-{ "query": "Show me all female customers from Mumbai", "provider": "groq" }
+## Limits
 
-// Response
-{ "sql_query": "SELECT * FROM customers WHERE gender ILIKE 'female' AND location ILIKE 'mumbai';",
-  "results": [...], "cached": false, "provider": "groq" }
-```
+Each visitor can ask 5 questions a minute and 20 a day, and the site answers 80 a day in total, so a
+public demo stays inside free model plans. Results are capped at 200 rows and queries stop after 5 seconds.
 
----
+## Benchmark
 
-## Deployment
-
-| Service | Purpose | Free tier |
-|---|---|---|
-| Render.com | FastAPI backend | 512MB, auto-deploys from GitHub |
-| Streamlit Community Cloud | Streamlit UI | Free, points to `ui/app.py` |
-| Neon.tech | PostgreSQL | 0.5GB serverless Postgres |
-| Upstash | Redis cache | 10k commands/day |
+`python -m benchmarks.run_benchmark --mode oracle|service|http` runs 18 test questions and reports
+latency and accuracy. Without the model, the app adds about 10 ms per question and repeated questions
+come back from the cache in under 1 ms (local Postgres 16 and Redis 7, December 2026).

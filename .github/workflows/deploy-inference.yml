@@ -1,0 +1,58 @@
+name: Deploy inference server
+
+# Builds inference/ (llama.cpp + Qwen2.5-Coder-1.5B GGUF) and deploys it to Cloud Run.
+# Manual only, because it creates billable resources. Credentials come from Workload Identity
+# Federation; no keys are stored in the repo. See inference/README.md for the one-time setup.
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Cloud Run region
+        default: asia-south1
+      cpu:
+        description: vCPUs per instance
+        default: "4"
+      memory:
+        description: Memory per instance
+        default: 8Gi
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-inference
+  cancel-in-progress: false
+
+env:
+  SERVICE: sqlchat-llm
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --source inference \
+            --region "${{ inputs.region }}" \
+            --min-instances 0 --max-instances 1 \
+            --cpu "${{ inputs.cpu }}" --memory "${{ inputs.memory }}" \
+            --concurrency 1 --timeout 120 --cpu-boost \
+            --allow-unauthenticated \
+            --set-secrets "LLAMA_API_KEY=sqlchat-llm-api-key:latest" \
+            --quiet
+      - name: Show URL and check health
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "${{ inputs.region }}" --format='value(status.url)')
+          echo "Service URL: $URL  (set LLM_BASE_URL=$URL/v1 in Vercel)"
+          curl --fail --silent --show-error --retry 10 --retry-delay 10 "$URL/health"

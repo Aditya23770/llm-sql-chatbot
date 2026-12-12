@@ -1,31 +1,48 @@
+"""Infrastructure settings from environment variables (or a local .env file).
+
+Behaviour that you tune often (prompt, few-shots, generation options, rate limits, row caps) is
+NOT here: it lives in config/runtime_config.json and can be overridden live in Redis.
+"""
+
 from functools import lru_cache
+from pathlib import Path
+
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    # LLM
-    groq_api_key: str = ""
-    openai_api_key: str = ""
-    anthropic_api_key: str = ""
-    llm_provider: str = "groq"  # "groq" | "openai" | "anthropic"
-    llm_model: str = ""         # override per-provider default when set
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # Database
-    db_url: str = ""            # postgresql+asyncpg://...
+    # LLM: any OpenAI-compatible endpoint (llama.cpp server, Ollama, vLLM, Groq, Together, ...)
+    llm_base_url: str = "http://localhost:8080/v1"
+    llm_model: str = "qwen2.5-coder-1.5b-instruct"
+    llm_api_key: str = ""
+    llm_timeout_seconds: float = 60.0
 
-    # Redis
-    redis_url: str = ""         # rediss://... (Upstash) or redis://... (local)
-    redis_default_ttl_seconds: int = 3600
+    # Database. Vercel's Neon integration sets DATABASE_URL; DB_URL also works.
+    db_url: str = Field(default="", validation_alias=AliasChoices("DB_URL", "DATABASE_URL"))
+    seed_demo_data: bool = False  # create the demo tables on startup if they don't exist yet
+    db_schema: str = "public"
+    db_statement_timeout_ms: int = 5_000
+    schema_cache_ttl_seconds: int = 600
+    schema_hints_path: Path = PROJECT_ROOT / "data" / "schema_hints.json"
 
-    # Security
-    api_key: str = ""
+    # Redis. Vercel's Upstash integration sets REDIS_URL. Used for cache, runtime config and rate limits.
+    redis_url: str = Field(default="", validation_alias=AliasChoices("REDIS_URL", "KV_URL"))
+    cache_backend: str = "auto"  # auto | redis | memory | none
+    cache_ttl_seconds: int = 3_600
 
-    # RAG / ChromaDB
-    chroma_persist_dir: str = "./rag/chroma_db"
-    chroma_collection_name: str = "schema_columns"
-    rag_top_k: int = 5
+    # Runtime config (prompt etc.): bundled defaults, overridable in Redis
+    runtime_config_path: Path = PROJECT_ROOT / "config" / "runtime_config.json"
+    runtime_config_ttl_seconds: int = 60
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # API protection
+    api_key: str = ""  # optional: when set, /api/query also requires the X-API-Key header
+    trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
+    cors_origins: list[str] = []  # the bundled UI is same-origin and needs none
 
 
 @lru_cache

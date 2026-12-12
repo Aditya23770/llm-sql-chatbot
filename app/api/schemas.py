@@ -1,0 +1,34 @@
+"""HTTP request/response models (DTOs). Kept separate from domain entities on purpose."""
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class QueryRequest(BaseModel):
+    question: str = Field(..., min_length=1, examples=["Top 3 products by revenue"])
+
+
+class QueryResponse(BaseModel):
+    question: str
+    sql: str
+    columns: list[str]
+    rows: list[dict[str, Any]]
+    row_count: int
+    truncated: bool
+    cached: bool
+    model: str
+    notice: str | None = None
+    timings_ms: dict[str, int] = {}
+    prompt_version: str | None = None
+
+
+class ErrorResponse(BaseModel):
+    error: str
+    detail: str
+
+
+class HealthResponse(BaseModel):
+    status: str
+    llm: bool
+    redis: bool | None = None

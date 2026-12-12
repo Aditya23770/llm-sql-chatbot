@@ -1,8 +1,8 @@
-# Environment variables (keep .env.example tracked)
+# Environment files: never commit real values. Only .env.example is tracked.
 .env
-.env.local
-.env.production
-.env.staging
+.env.*
+!.env.example
+.vercel/
 
 # Python artifacts
 venv/
@@ -15,24 +15,24 @@ env/
 dist/
 build/
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
 # Jupyter
 .ipynb_checkpoints/
-development.ipynb
-test.py
 
-# ChromaDB generated index (rebuilt at startup from rag/schema_definitions.json)
-rag/chroma_db/
-
-# ML model cache (downloaded at runtime by sentence-transformers)
-.cache/
-models/
+# Model weights (anchored to the inference folder so app/models is never ignored)
+/inference/models/
+*.gguf
 *.bin
 *.safetensors
+.cache/
 
-# IDE
+# Benchmark raw output (the summary table lives in the README)
+/benchmarks/results/*.jsonl
+
+# IDE / OS
 .vscode/
 .idea/
 .DS_Store
@@ -41,12 +41,6 @@ Thumbs.db
 # Logs
 *.log
 logs/
-
-# Streamlit UI
-ui/.env.local
-
-# Render build cache
-.render-buildpack-cache/
 
 # Added by code-review-graph
 .code-review-graph/

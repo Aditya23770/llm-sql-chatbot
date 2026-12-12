@@ -1,25 +1,31 @@
-import logging
-from fastapi import APIRouter, Depends, HTTPException
-from app.models.schemas import QueryRequest, QueryResponse
-from app.core.security import verify_api_key
-from app.api.deps import get_db_client, get_cache_client
-from app.services.query_handler import handle_query
+from fastapi import APIRouter, Depends
 
-logger = logging.getLogger(__name__)
-router = APIRouter()
+from app.api.dependencies import enforce_rate_limit, get_container, require_api_key
+from app.api.schemas import ErrorResponse, QueryRequest, QueryResponse
+from app.container import Container
+
+router = APIRouter(prefix="/api", tags=["query"])
 
 
-@router.post("/query", response_model=QueryResponse, dependencies=[Depends(verify_api_key)])
-async def process_query(
-    request: QueryRequest,
-    db=Depends(get_db_client),
-    cache=Depends(get_cache_client),
-):
-    logger.info("Received query: %r provider=%s", request.query, request.provider)
-    try:
-        return await handle_query(request.query, request.provider, db, cache)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
-    except Exception as exc:
-        logger.error("Unhandled error: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+@router.post(
+    "/query",
+    response_model=QueryResponse,
+    responses={422: {"model": ErrorResponse}, 429: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
+async def query(body: QueryRequest, container: Container = Depends(get_container)) -> QueryResponse:
+    result = await container.service.answer(body.question)
+    extra = dict(result.extra)
+    return QueryResponse(
+        question=result.question,
+        sql=result.sql,
+        columns=result.columns,
+        rows=result.rows,
+        row_count=len(result.rows),
+        truncated=result.truncated,
+        cached=result.cached,
+        model=result.model,
+        notice=extra.pop("notice", None),
+        prompt_version=extra.pop("prompt_version", None),
+        timings_ms={k: int(v) for k, v in extra.items() if k.endswith("_ms")},
+    )

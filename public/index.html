@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data-Whisperer: ask your database in plain English</title>
+<meta name="description" content="Natural language to SQL with a self-hostable open-weight model.">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262a33; --text: #e7e9ee; --muted: #9aa1ad;
+    --accent: #7cd4a8; --warn: #f2c66d; --bad: #f28b82;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f7f7f4; --panel: #ffffff; --line: #e3e3dd; --text: #1c1d21; --muted: #62666f; --accent: #1f8a5b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  form { display: flex; gap: 10px; }
+  input[type=text] { flex: 1; padding: 14px 16px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: #0b0d10;
+    font-weight: 600; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: progress; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 32px; }
+  .chip { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 6px 12px;
+    border-radius: 999px; font-weight: 400; font-size: 13px; }
+  .chip:hover { color: var(--text); border-color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+  pre { margin: 0; font: 14px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+  .badge { color: var(--accent); }
+  .notice { border-color: var(--warn); }
+  .error { border-color: var(--bad); color: var(--bad); }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
+  footer a { color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Data-Whisperer</h1>
+  <p class="sub">Ask a question about the demo store (customers, products, orders). An open-weight model writes the SQL; the server checks it is read-only before running it.</p>
+
+  <form id="ask">
+    <input id="q" type="text" maxlength="500" autocomplete="off" placeholder="Top 3 products by revenue" aria-label="Your question">
+    <button id="go" type="submit">Ask</button>
+  </form>
+  <div class="chips" id="chips"></div>
+
+  <section id="out" hidden>
+    <div class="card" id="noticeCard" hidden><div class="label">Note</div><div id="notice"></div></div>
+    <div class="card" id="sqlCard">
+      <div class="label">Generated SQL</div>
+      <pre id="sql"></pre>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="card" id="rowsCard">
+      <div class="label" id="rowsLabel">Results</div>
+      <div class="tablewrap"><table id="table"></table></div>
+    </div>
+  </section>
+  <div class="card error" id="err" hidden></div>
+
+  <footer>Demo limits apply per day. <a href="/docs">API docs</a></footer>
+</main>
+<script>
+const EXAMPLES = [
+  "Show me all female customers from Mumbai",
+  "Which city has the most customers?",
+  "Top 3 products by revenue",
+  "Customers who never placed an order",
+  "Average order value by category",
+  "How many orders were cancelled?",
+];
+const $ = (id) => document.getElementById(id);
+
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+
+EXAMPLES.forEach((text) => {
+  const chip = el("button", text);
+  chip.type = "button"; chip.className = "chip";
+  chip.onclick = () => { $("q").value = text; ask(); };
+  $("chips").appendChild(chip);
+});
+
+function renderTable(columns, rows) {
+  const table = $("table");
+  table.replaceChildren();
+  if (!rows.length) { table.appendChild(el("caption", "No rows matched.")); return; }
+  const head = document.createElement("tr");
+  columns.forEach((c) => head.appendChild(el("th", c)));
+  table.appendChild(head);
+  rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    columns.forEach((c) => tr.appendChild(el("td", row[c] === null ? "NULL" : String(row[c]))));
+    table.appendChild(tr);
+  });
+}
+
+async function ask(event) {
+  if (event) event.preventDefault();
+  const question = $("q").value.trim();
+  if (!question) return;
+  $("go").disabled = true; $("go").textContent = "Thinking…";
+  $("err").hidden = true;
+  try {
+    const res = await fetch("/api/query", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Something went wrong.");
+    $("out").hidden = false;
+    $("sql").textContent = data.sql;
+    $("noticeCard").hidden = !data.notice;
+    $("notice").textContent = data.notice || "";
+    $("rowsCard").hidden = !!data.notice;
+    $("rowsLabel").textContent = `Results · ${data.row_count} row${data.row_count === 1 ? "" : "s"}${data.truncated ? " (capped)" : ""}`;
+    renderTable(data.columns, data.rows);
+    const meta = $("meta"); meta.replaceChildren();
+    if (data.cached) { const b = el("span", "served from cache"); b.className = "badge"; meta.appendChild(b); }
+    Object.entries(data.timings_ms || {}).forEach(([k, v]) => meta.appendChild(el("span", `${k.replace("_ms", "")} ${v} ms`)));
+    if (data.model) meta.appendChild(el("span", data.model));
+  } catch (e) {
+    $("err").textContent = e.message; $("err").hidden = false;
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Ask";
+  }
+}
+$("ask").addEventListener("submit", ask);
+</script>
+</body>
+</html>
