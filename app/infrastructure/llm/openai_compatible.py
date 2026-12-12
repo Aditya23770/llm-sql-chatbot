@@ -7,7 +7,7 @@ open-weight APIs alike, so changing where the model runs is a config change, not
 import httpx
 
 from app.core.exceptions import LLMUnavailableError
-from app.domain.entities import Completion
+from app.domain.entities import Completion, GenerationOptions
 from app.domain.ports import LLMClient
 
 
@@ -18,8 +18,6 @@ class OpenAICompatibleClient(LLMClient):
         model: str,
         api_key: str = "",
         timeout_seconds: float = 60.0,
-        max_tokens: int = 256,
-        temperature: float = 0.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -27,18 +25,16 @@ class OpenAICompatibleClient(LLMClient):
             base_url=base_url.rstrip("/"), headers=headers, timeout=timeout_seconds, transport=transport
         )
         self._model = model
-        self._max_tokens = max_tokens
-        self._temperature = temperature
 
-    async def complete(self, system_prompt: str, user_message: str) -> Completion:
+    async def complete(self, system_prompt: str, user_message: str, options: GenerationOptions) -> Completion:
         body = {
             "model": self._model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message},
             ],
-            "max_tokens": self._max_tokens,
-            "temperature": self._temperature,
+            "max_tokens": options.max_tokens,
+            "temperature": options.temperature,
         }
         try:
             response = await self._http.post("/chat/completions", json=body)

@@ -8,8 +8,12 @@ from sqlglot.errors import ParseError
 
 from app.core.exceptions import SQLGenerationError, UnsafeSQLError
 
+_SQL_TAG = re.compile(r"<sql>(.*?)(?:</sql>|$)", re.DOTALL | re.IGNORECASE)
+_THINKING = re.compile(r"<thinking>.*?(?:</thinking>|$)", re.DOTALL | re.IGNORECASE)
 _FENCE = re.compile(r"```(?:sql)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
-_SQL_START = re.compile(r"\b(WITH|SELECT)\b", re.IGNORECASE)
+_SQL_START = re.compile(
+    r"\b(WITH|SELECT|INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY)\b", re.IGNORECASE
+)
 
 # Any of these nodes anywhere in the tree means the statement can change data or schema.
 _FORBIDDEN_NODES: tuple[type[exp.Expression], ...] = tuple(
@@ -41,6 +45,9 @@ class SQLGuard:
     @staticmethod
     def _extract(raw_output: str) -> str:
         text = raw_output.strip()
+        tagged = _SQL_TAG.search(text)
+        # Never mistake reasoning text for the answer.
+        text = tagged.group(1).strip() if tagged else _THINKING.sub("", text).strip()
         fenced = _FENCE.search(text)
         if fenced:
             text = fenced.group(1).strip()

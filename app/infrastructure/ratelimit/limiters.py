@@ -46,7 +46,7 @@ class RedisRateLimiter(RateLimiter):
             pipe.expire(key, ttl, nx=True)
         results = await pipe.execute()
         limits = {"minute": minute_limit, "client_day": client_day_limit, "global_day": global_day_limit}
-        for (_, _, kind), count in zip(windows, results[::2]):
+        for (_, _, kind), count in zip(windows, results[::2], strict=True):
             _check(kind, int(count), limits)
 
 
