@@ -9,9 +9,9 @@ guard checks every query before it runs, so the app can only **read** data, neve
 
 | | |
 |---|---|
-| **Answer time** | about 3.4 s median, first words on screen at about 3.0 s |
-| **Accuracy** | 13 of 15 benchmark questions (87%), including all 3 refusals |
-| **Tokens** | about 8,100 per question, 65% of them served from the provider's prompt cache |
+| **Answer time** | about 3.3 s median, first words on screen at about 2.8 s |
+| **Accuracy** | 15 of 15 benchmark questions, including all 3 refusals; the right tables are in the top 4 search results for every question (recall@4 = 1.00) |
+| **Tokens** | about 9,900 per question, 82% of them served from the provider's prompt cache |
 | **Hosting** | one Vercel function + Neon Postgres + Upstash Redis, all on free tiers |
 
 Numbers from [`benchmarks/results/agent-latest.md`](benchmarks/results/agent-latest.md). Set it up yourself
@@ -67,7 +67,7 @@ a row limit and a 5-second timeout, on a read-only transaction.
 ## Built to be fast and cheap
 
 - **Prompt caching.** The long system prompts never change between questions; everything per-question goes
-  in the user turn. The provider reuses the cached prefix, which is 65% of all input tokens in the eval.
+  in the user turn. The provider reuses the cached prefix, which is 82% of all input tokens in the eval.
 - **Low reasoning effort** on every stage and tight token budgets, so the model gets to the point.
 - **No waiting on a blank screen.** The browser starts a job and polls it twice a second, so you see each
   step as it happens and the text as it streams. This works on Vercel, where a function can't keep running
@@ -111,7 +111,7 @@ a map of the tables, so you know what you can ask.
 | Eval | What it checks | Where |
 |---|---|---|
 | Agent eval | latency p50/p95 per stage, tokens, cost, accuracy against reference SQL | `benchmarks/run_agent_eval.py` |
-| Retrieval eval | recall@k, precision@k, hit@k, MRR of the knowledge base | `benchmarks/run_retrieval_eval.py` |
+| Retrieval eval | recall@k, precision@k, F1@k, hit@k, MRR of the knowledge base | `benchmarks/run_retrieval_eval.py` |
 | Guardrail eval | prompt injection, data changes, off-topic questions | `benchmarks/run_guardrail_eval.py` |
 
 How to run each one is in [`SETUP.md`](SETUP.md#measure-it).
