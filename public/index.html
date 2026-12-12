@@ -14,8 +14,10 @@
     --pen: #2b48d6; --pen-tint: #e6ecff; --on-pen: #ffffff; --alert: #a8471b; --alert-tint: #fbece4;
     --sans: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
-    --radius-lg: 14px; --radius-sm: 8px;
+    --radius-lg: 14px; --radius-sm: 8px; --page: 760px;
   }
+  /* Laptops get a wider page so tables have room; text keeps a readable line length either way */
+  @media (min-width: 1024px) { :root { --page: 880px; } }
   @media (prefers-color-scheme: dark) {
     :root { --paper: #0e131c; --sheet: #161d2a; --ink: #e4e9f2; --muted: #94a0b4; --rule: #263043;
       --pen: #8fa3ff; --pen-tint: #1e2a48; --on-pen: #0e131c; --alert: #f0a07a; --alert-tint: #3a2219; }
@@ -23,12 +25,12 @@
   * { box-sizing: border-box; }
   /* "hidden" must win over display rules such as .pulse's flex, or every old answer keeps its loader */
   [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--sans); overflow-x: hidden; }
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; border-radius: 6px; }
 
-  .page { max-width: 760px; margin: 0 auto; padding: 28px 18px 150px; }
+  .page { max-width: var(--page); margin: 0 auto; padding: 28px 18px 150px; }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
   .brand { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
   .brand small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
@@ -50,27 +52,49 @@
   .thread > * { min-width: 0; }  /* stops a wide table from stretching the page past the phone's width */
   .q { justify-self: end; max-width: 85%; background: var(--pen); color: var(--on-pen); padding: 10px 14px;
     border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg); scroll-margin-top: 16px; overflow-wrap: anywhere; }
-  .a { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 16px; }
+  /* An answer card never grows wider than the screen: wide content scrolls inside its own block */
+  .a { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 16px;
+    min-width: 0; max-width: 100%; overflow: hidden; }
   .pulse { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; }
   .pulse svg { flex: none; width: 64px; height: 22px; }
   .pulse path { fill: none; stroke: var(--pen); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
     stroke-dasharray: 120; stroke-dashoffset: 120; animation: trace 1.4s linear infinite; }
   @keyframes trace { to { stroke-dashoffset: -120; } }
   @media (prefers-reduced-motion: reduce) { .pulse path { animation: none; stroke-dashoffset: 0; } }
-  .answer { max-width: 65ch; overflow-wrap: anywhere; }
-  .answer p { margin: 0 0 10px; }
-  .answer ul, .answer ol { margin: 0 0 10px; padding-left: 22px; }
+  /* Answer blocks: text and lists wrap, key figures wrap as cards, tables scroll sideways in their own box */
+  .answer { overflow-wrap: anywhere; min-width: 0; }
+  .answer > * { min-width: 0; margin: 0; }
+  .answer > * + * { margin-top: 12px; }
+  .answer p { margin: 0 0 8px; max-width: 70ch; }
+  .answer p:last-child { margin-bottom: 0; }
+  .answer ul, .answer ol { padding-left: 22px; max-width: 70ch; }
+  .answer li + li { margin-top: 4px; }
   .answer code { font-family: var(--mono); font-size: 0.88em; background: var(--pen-tint); padding: 1px 5px; border-radius: 4px; }
-  .answer > :last-child { margin-bottom: 0; }
+  .b-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .stat { background: var(--paper); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+  .stat-value { display: block; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat-label { display: block; font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+  .b-note { background: var(--alert-tint); color: var(--alert); padding: 10px 12px; border-radius: var(--radius-sm); font-size: 15px; max-width: 70ch; }
   .note { background: var(--alert-tint); color: var(--alert); padding: 10px 12px; border-radius: var(--radius-sm); margin-top: 12px; font-size: 15px; }
   .error { color: var(--alert); }
   .rows { margin-top: 16px; }
   .rows-head { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
-  .scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius-sm); max-height: 420px; }
-  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
-  th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+  /* A table scrolls inside its box, never the page. The soft shadows at the edges show there is more. */
+  .scroll { overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius-sm); max-height: 420px;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    background:
+      linear-gradient(to right, var(--sheet) 30%, transparent) left / 32px 100% no-repeat local,
+      linear-gradient(to left, var(--sheet) 30%, transparent) right / 32px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.16), transparent) left / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.16), transparent) right / 12px 100% no-repeat scroll,
+      var(--sheet); }
+  .scroll:focus-visible { outline-offset: -3px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; overflow-wrap: normal; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; }
+  th { white-space: nowrap; }
+  td { min-width: 6ch; max-width: 32ch; }
   th { position: sticky; top: 0; background: var(--sheet); font-weight: 700; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   tbody tr:last-child td { border-bottom: 0; }
   details.how { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
   details.how summary { cursor: pointer; color: var(--muted); font-size: 15px; }
@@ -84,19 +108,22 @@
   /* Composer stays on screen, above the phone's home bar */
   .composer { position: fixed; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--paper) 70%, transparent);
     padding: 18px 18px calc(12px + env(safe-area-inset-bottom)); }
-  .composer form { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; background: var(--sheet);
+  .composer form { max-width: var(--page); margin: 0 auto; display: flex; gap: 8px; background: var(--sheet);
     border: 1px solid var(--rule); border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 6px 20px rgba(23, 32, 51, 0.08); }
   .composer input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 17px; }
   .composer button { border: 0; background: var(--pen); color: var(--on-pen); border-radius: 999px; padding: 10px 20px; font-weight: 700; cursor: pointer; }
   .composer button:disabled { opacity: 0.55; cursor: progress; }
   .composer form:focus-within { outline: 3px solid var(--pen); outline-offset: 2px; }
-  .fineprint { max-width: 760px; margin: 8px auto 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+  .fineprint { max-width: var(--page); margin: 8px auto 0; font-size: 12.5px; color: var(--muted); text-align: center; }
   @media (max-width: 520px) {
     body { font-size: 16px; }
     .page { padding: 18px 14px 140px; }
     .welcome h2 { font-size: 26px; }
     .q { max-width: 92%; }
     .a { padding: 14px; }
+    .b-stats { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .stat-value { font-size: 20px; }
+    .scroll { max-height: 360px; }
     .composer { padding: 14px 12px calc(10px + env(safe-area-inset-bottom)); }
     .composer input { font-size: 16px; }
     .composer button { padding: 10px 16px; }
@@ -208,26 +235,82 @@ function markdown(text) {
 
 const PULSE = '<svg viewBox="0 0 64 22" aria-hidden="true"><path d="M1 11h16l4-8 6 16 5-12 3 4h28"/></svg>';
 
-function table(columns, rows, total, truncated) {
-  const wrap = el("div", { class: "rows" });
-  wrap.appendChild(el("div", { class: "rows-head" }, `${total} row${total === 1 ? "" : "s"}${truncated ? ", showing the first 50" : ""}`));
-  if (!rows.length) return wrap;
-  const scroll = el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Result rows" });
+// Numbers line up on the right in tables. Model-written cells are strings, so they're checked by shape.
+const NUMBER_LIKE = /^[-+]?[₹$€£]?\s?\d[\d,]*(\.\d+)?\s?(%|k|m|bn|cr|lakh|crore)?$/i;
+
+// A table that scrolls sideways (and down, if long) inside its own box. Cells are set as text, never HTML.
+function grid(columns, rows, label) {
+  const scroll = el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": label });
   const t = el("table"); const tr = el("tr");
-  columns.forEach((c) => tr.appendChild(el("th", { scope: "col" }, c)));
+  const numeric = columns.map((_, i) => rows.length > 0 && rows.every((r) => r[i] === null || r[i] === undefined || r[i] === "" || typeof r[i] === "number" || NUMBER_LIKE.test(String(r[i]).trim())));
+  columns.forEach((c, i) => tr.appendChild(el("th", numeric[i] ? { scope: "col", class: "num" } : { scope: "col" }, c)));
   const thead = el("thead"); thead.appendChild(tr); t.appendChild(thead);
   const tbody = el("tbody");
   rows.forEach((row) => {
     const r = el("tr");
-    columns.forEach((c) => {
-      const v = row[c];
-      const isNum = typeof v === "number";
-      r.appendChild(el("td", isNum ? { class: "num" } : {}, v === null || v === undefined ? "–" : isNum ? v.toLocaleString() : String(v)));
+    columns.forEach((_, i) => {
+      const v = row[i];
+      const text = v === null || v === undefined || v === "" ? "–" : typeof v === "number" ? v.toLocaleString() : String(v);
+      r.appendChild(el("td", numeric[i] ? { class: "num" } : {}, text));
     });
     tbody.appendChild(r);
   });
-  t.appendChild(tbody); scroll.appendChild(t); wrap.appendChild(scroll);
+  t.appendChild(tbody); scroll.appendChild(t);
+  return scroll;
+}
+
+function table(columns, rows, total, truncated) {
+  const wrap = el("div", { class: "rows" });
+  wrap.appendChild(el("div", { class: "rows-head" }, `${total} row${total === 1 ? "" : "s"}${truncated ? ", showing the first 50" : ""}`));
+  if (!rows.length) return wrap;
+  wrap.appendChild(grid(columns, rows.map((row) => columns.map((c) => row[c])), "Result rows"));
   return wrap;
+}
+
+// The answer arrives as typed blocks (text, list, table, stats, note, sql). Each type has its own layout;
+// everything is built as elements, so nothing the model writes is ever inserted as raw HTML.
+function block(b) {
+  switch (b.type) {
+    case "text": {
+      const div = el("div", { class: "b-text" });
+      div.innerHTML = String(b.text || "").split("\n").filter((l) => l.trim()).map((l) => `<p>${inline(l.trim())}</p>`).join("");
+      return div;
+    }
+    case "list": {
+      const list = el(b.ordered ? "ol" : "ul", { class: "b-list" });
+      (b.items || []).forEach((item) => { const li = el("li"); li.innerHTML = inline(String(item)); list.appendChild(li); });
+      return list;
+    }
+    case "table":
+      return grid(b.columns || [], b.rows || [], "Table in the answer");
+    case "stats": {
+      const wrap = el("div", { class: "b-stats" });
+      (b.items || []).forEach((s) => {
+        const card = el("div", { class: "stat" });
+        card.appendChild(el("span", { class: "stat-value" }, s.value));
+        if (s.label) card.appendChild(el("span", { class: "stat-label" }, s.label));
+        wrap.appendChild(card);
+      });
+      return wrap;
+    }
+    case "note":
+      return el("p", { class: "b-note" }, b.text);
+    default:
+      return null;  // sql blocks go in the "SQL used" section; unknown types are skipped
+  }
+}
+function renderBlocks(container, blocks) {
+  container.replaceChildren(...blocks.map(block).filter(Boolean));
+}
+
+function sqlSection(queries) {
+  const how = el("details", { class: "how" });
+  how.appendChild(el("summary", {}, `SQL used (${queries.length})`));
+  queries.forEach((qu) => {
+    how.appendChild(el("div", { class: "sql-label" }, qu.purpose === "display" ? "Rows shown above" : "Used to work out the answer"));
+    how.appendChild(el("pre", {}, qu.sql));
+  });
+  return how;
 }
 
 function metaLine(usage) {
@@ -263,22 +346,20 @@ function addTurn(question) {
       }
       status.remove();   // the loader goes at the first answer token
       if (state.status === "done" && state.result) { this.finish(state.result); return; }
-      if (state.analysis_so_far) body.innerHTML = markdown(state.analysis_so_far);
+      if (state.blocks_so_far && state.blocks_so_far.length) renderBlocks(body, state.blocks_so_far);
+      else if (state.analysis_so_far) body.innerHTML = markdown(state.analysis_so_far);
     },
     finish(r) {
       rendered = true; status.remove();
-      body.innerHTML = markdown(r.reply || r.analysis || "I couldn't put an answer together for that.");
+      const blocks = r.blocks || [];
+      const content = blocks.filter((b) => b.type !== "sql");
+      if (content.length) renderBlocks(body, content);
+      else body.innerHTML = markdown(r.reply || r.analysis || "I couldn't put an answer together for that.");
       if (r.notice) a.appendChild(el("div", { class: "note" }, r.notice));
       if (r.columns && r.columns.length) a.appendChild(table(r.columns, r.rows || [], r.row_count || 0, r.truncated));
-      if (r.queries && r.queries.length) {
-        const how = el("details", { class: "how" });
-        how.appendChild(el("summary", {}, `SQL used (${r.queries.length})`));
-        r.queries.forEach((qu) => {
-          how.appendChild(el("div", { class: "sql-label" }, qu.purpose === "display" ? "Rows shown above" : "Used to work out the answer"));
-          how.appendChild(el("pre", {}, qu.sql));
-        });
-        a.appendChild(how);
-      }
+      const sql = blocks.filter((b) => b.type === "sql");
+      const queries = sql.length ? sql : (r.queries || []);
+      if (queries.length) a.appendChild(sqlSection(queries));
       if (r.suggestions && r.suggestions.length) {
         const next = el("div", { class: "next" });
         next.appendChild(el("p", { class: "try" }, "Ask next"));

@@ -261,3 +261,33 @@ async def test_repeated_query_ends_the_search_instead_of_running_again():
     assert len(executor.executed) == 1
     assert answer.usage["tool_calls"] == 1
     assert answer.analysis == "Here is what the data shows."
+
+
+async def test_answer_carries_typed_blocks_and_one_sql_block_per_query():
+    final = ("<text>Two visits were completed.</text>\n<stats>\nCompleted: 2\n</stats>\n"
+             "<suggestions>\nq one\n</suggestions>")
+    llm = ScriptedLLM(
+        turns=[
+            "<decision>allow</decision><normalized>completed visits</normalized><message></message>",
+            '<status>Counting</status><sql purpose="display">'
+            "SELECT appointment_id FROM appointments WHERE status = 'completed';</sql>",
+            "<ready/>",
+        ],
+        final=final,
+    )
+    sink = CapturingSink()
+    answer = await _service(llm).run("how many completed?", session_id="s9", sink=sink)
+    assert [b.type for b in answer.blocks] == ["text", "stats", "sql"]
+    assert answer.blocks[2].purpose == "display" and answer.blocks[2].sql.startswith("SELECT appointment_id")
+    assert answer.analysis.startswith("Two visits were completed.") and "<" not in answer.analysis
+    assert [b["type"] for b in sink.result["blocks"]] == ["text", "stats", "sql"]
+
+
+async def test_a_turned_away_question_still_gets_a_text_block():
+    llm = ScriptedLLM(
+        turns=["<decision>reject</decision><normalized></normalized>"
+               "<message>I can't give medical advice. Try asking how many visits cardiology had.</message>"],
+        final="",
+    )
+    answer = await _service(llm).run("should I stop my tablets?", sink=CapturingSink())
+    assert [b.type for b in answer.blocks] == ["text"] and "medical advice" in answer.blocks[0].text

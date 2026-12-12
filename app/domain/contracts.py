@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -119,6 +119,70 @@ class SqlQueryUsed(BaseModel):
     sql: str
 
 
+# --------------------------------------------------------------------------------------------------
+# Answer blocks: the streamed answer, split into a few typed pieces the page knows how to lay out.
+# Text and lists wrap; a table scrolls sideways inside its own box; key figures wrap as small cards.
+# --------------------------------------------------------------------------------------------------
+
+
+class TextBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["text"] = "text"
+    text: str  # one or more paragraphs, separated by newlines
+
+
+class ListBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["list"] = "list"
+    ordered: bool = False
+    items: list[str] = Field(min_length=1)
+
+
+class TableBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["table"] = "table"
+    columns: list[str] = Field(min_length=2)
+    rows: list[list[str]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _rows_match_columns(self) -> TableBlock:
+        width = len(self.columns)
+        self.rows = [(row + [""] * width)[:width] for row in self.rows]
+        return self
+
+
+class Stat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = ""
+    value: str
+
+
+class StatsBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["stats"] = "stats"
+    items: list[Stat] = Field(min_length=1)
+
+
+class NoteBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["note"] = "note"
+    text: str
+
+
+class SqlBlock(BaseModel):
+    """A query the app actually ran. Added by the app from the queries it executed, never written by the model."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["sql"] = "sql"
+    sql: str
+    purpose: str = "display"  # display (the rows shown) | analysis (used to work out the answer)
+
+
+AnswerBlock = Annotated[
+    TextBlock | ListBlock | TableBlock | StatsBlock | NoteBlock | SqlBlock, Field(discriminator="type")
+]
+
+
 class AgentAnswer(BaseModel):
     """The two-part final answer: the SQL the user can reuse, plus the analysis, table and follow-ups."""
 
@@ -133,6 +197,7 @@ class AgentAnswer(BaseModel):
     suggestions: list[str] = Field(default_factory=list)
     notice: str | None = None
     reply: str | None = None  # set instead of analysis when no query was needed (greeting/clarify/reject)
+    blocks: list[AnswerBlock] = Field(default_factory=list)  # the reply or analysis, split into typed blocks
     model: str = ""
     usage: dict[str, Any] = Field(default_factory=dict)  # per-stage ms, tokens, cached tokens, tool calls
 
@@ -151,6 +216,7 @@ class JobState(BaseModel):
     phase: str = "thinking"  # thinking (show progress banner) | streaming (show answer) | done
     progress: list[str] = Field(default_factory=list)  # sanitised, user-facing step lines
     analysis_so_far: str = ""
+    blocks_so_far: list[dict[str, Any]] = Field(default_factory=list)  # analysis_so_far as answer blocks
     result: dict[str, Any] | None = None  # final answer payload when status == done
     error: str | None = None
 

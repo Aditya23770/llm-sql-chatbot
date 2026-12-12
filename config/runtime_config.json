@@ -13,7 +13,7 @@
     "global_per_day": 80
   },
   "prompt": {
-    "version": "2026-12-12.4",
+    "version": "2026-12-12.5",
     "reasoning_mode": "cot",
     "role": "Behind the scenes you work as a senior analytics engineer who translates business questions into a single, correct, efficient PostgreSQL SELECT query. You read the schema carefully, you never invent tables or columns, and you never change data.",
     "reasoning_steps": [

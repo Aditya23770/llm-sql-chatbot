@@ -18,6 +18,7 @@ from app.domain.contracts import (
     AgentAnswer,
     MemoryTurn,
     NormalizedQuery,
+    SqlBlock,
     SqlQueryUsed,
 )
 from app.domain.entities import Completion, ModelConfig, RuntimeConfig
@@ -36,8 +37,9 @@ from app.services.agent_prompts import (
     normalizer_prompt,
     normalizer_user_message,
 )
-from app.services.agent_protocol import extract_analysis, extract_suggestions, parse_action
+from app.services.agent_protocol import answer_source, extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
+from app.services.parsing.answer_blocks import parse_blocks
 from app.services.sql_rule_engine import SqlRuleEngine
 
 logger = logging.getLogger(__name__)
@@ -74,6 +76,9 @@ class JobSink:
 
     async def progress(self, line: str) -> None: ...
     async def set_phase(self, phase: str) -> None: ...
+    async def stream_source(self, answer_so_far: str) -> None:
+        """The answer with its block tags, sent just before stream(); the job sink turns it into blocks."""
+
     async def stream(self, analysis_so_far: str) -> None: ...
     async def finish(self, result: dict[str, Any]) -> None: ...
     async def fail(self, message: str) -> None: ...
@@ -124,14 +129,14 @@ class AgentService:
         await sink.progress(_opening_line(config.landing.loader_lines))
         normalized = await self._normalize(question, config, memory, usage)
         if normalized.decision != "allow":
-            answer = AgentAnswer(reply=normalized.message or "I can only answer questions about this data.",
-                                 usage=usage.report(started))
+            reply = normalized.message or "I can only answer questions about this data."
+            answer = _with_blocks(AgentAnswer(reply=reply, usage=usage.report(started)))
             await self._remember(session_id, question, "", answer.reply or "")
             await self._finish(sink, question, answer)
             return answer
 
         answer = await self._reason(normalized.normalized, config, sink, usage)
-        answer = answer.model_copy(update={"usage": usage.report(started)})
+        answer = _with_blocks(answer.model_copy(update={"usage": usage.report(started)}))
         await self._remember(session_id, question, _display_sql(answer), answer.analysis)
         await self._finish(sink, question, answer)
         return answer
@@ -208,9 +213,10 @@ class AgentService:
 
         if not queries:
             messages.append({"role": "user", "content": _NO_DATA_NOTE})
-        analysis, suggestions = await self._stream_answer(messages, model, sink, usage)
+        analysis, suggestions, blocks = await self._stream_answer(messages, model, sink, usage)
         return AgentAnswer(
             analysis=analysis,
+            blocks=blocks,
             queries=queries,
             columns=display_columns,
             rows=display_rows,
@@ -274,14 +280,17 @@ class AgentService:
             full += piece
             buffer += piece
             if len(buffer) >= _STREAM_FLUSH_CHARS:
+                await sink.stream_source(answer_source(full))
                 await sink.stream(extract_analysis(full))
                 buffer = ""
         usage.add("answer", started)
         analysis = extract_analysis(full) or _EMPTY_ANSWER
+        blocks = parse_blocks(answer_source(full)) if extract_analysis(full) else parse_blocks(_EMPTY_ANSWER)
         if first:
             await sink.set_phase("streaming")
+        await sink.stream_source(answer_source(full) or _EMPTY_ANSWER)
         await sink.stream(analysis)
-        return analysis, extract_suggestions(full)
+        return analysis, extract_suggestions(full), blocks
 
     # -- shared ------------------------------------------------------------------------------------
 
@@ -295,6 +304,13 @@ class AgentService:
         payload["question"] = question
         await sink.set_phase("done")
         await sink.finish(payload)
+
+
+def _with_blocks(answer: AgentAnswer) -> AgentAnswer:
+    """The answer's typed blocks: the model's own (or the reply's), then one SQL block per query that ran."""
+    blocks = list(answer.blocks) or parse_blocks(answer.reply or answer.analysis or _EMPTY_ANSWER)
+    blocks += [SqlBlock(sql=q.sql, purpose=q.purpose) for q in answer.queries]
+    return answer.model_copy(update={"blocks": blocks})
 
 
 def _parse_normalized(question: str, text: str) -> NormalizedQuery:

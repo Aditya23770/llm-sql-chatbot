@@ -27,3 +27,14 @@ async def test_sink_throttles_stream_writes():
     await sink.fail("Something went wrong.")
     state = await store.load("job-2")
     assert state.status == "error" and state.analysis_so_far == "partial"
+
+
+async def test_sink_turns_the_streamed_answer_into_blocks():
+    store = InMemoryJobStore(ttl_seconds=60)
+    sink = JobStoreSink(store, "job-3", flush_seconds=0)
+    await sink.start()
+    await sink.stream_source("<text>Two visits.</text>\n<list>\n- one")
+    await sink.stream("Two visits. one")
+    state = await store.load("job-3")
+    assert [b["type"] for b in state.blocks_so_far] == ["text", "list"]
+    assert state.blocks_so_far[1]["items"] == ["one"]

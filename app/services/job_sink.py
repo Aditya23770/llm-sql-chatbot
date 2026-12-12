@@ -6,6 +6,7 @@ from typing import Any
 from app.domain.contracts import JobState
 from app.infrastructure.jobs.store import JobStore
 from app.services.agent import JobSink
+from app.services.parsing.answer_blocks import blocks_as_dicts
 
 
 class JobStoreSink(JobSink):
@@ -17,6 +18,7 @@ class JobStoreSink(JobSink):
         self._job_id = job_id
         self._flush = flush_seconds
         self._last_save = 0.0
+        self._source = ""
         self.state = JobState()
 
     async def start(self) -> None:
@@ -32,9 +34,13 @@ class JobStoreSink(JobSink):
             self.state.phase = phase
             await self._save()
 
+    async def stream_source(self, answer_so_far: str) -> None:
+        self._source = answer_so_far
+
     async def stream(self, analysis_so_far: str) -> None:
         self.state.analysis_so_far = analysis_so_far
         if time.monotonic() - self._last_save >= self._flush:
+            self.state.blocks_so_far = blocks_as_dicts(self._source) if self._source else []
             await self._save()
 
     async def finish(self, result: dict[str, Any]) -> None:
@@ -42,6 +48,8 @@ class JobStoreSink(JobSink):
         await self._save()
 
     async def fail(self, message: str) -> None:
+        if self._source:
+            self.state.blocks_so_far = blocks_as_dicts(self._source)
         self.state.status, self.state.phase, self.state.error = "error", "done", message
         await self._save()
 

@@ -20,7 +20,21 @@ Each message: a short <status> line in plain language (what you are doing, with 
 You get each query's result back as an observation. Run exactly one display query for the user-facing table. If a query is rejected, read the reason and fix it.
 
 ## Phase B - answer (when asked)
-Write a concise analysis (a few short paragraphs, with no tool or table-internal jargon) that answers the question from the results you gathered. Do not paste large tables - the user already sees the rows. End with:
+Answer from the results you gathered, in plain words with no tool or table-internal jargon. Build the answer from typed blocks: wrap every piece in exactly one of these tags, and use as many blocks of each type as the answer needs, in the order that reads best.
+  <text>One to three short sentences.</text>
+  <stats>
+  Label: value
+  </stats>   the two to four numbers that answer the question, one "Label: value" per line
+  <list>
+  - one short point per line
+  </list>    use <list ordered> for a ranking or steps
+  <table>
+  | Column | Column |
+  |---|---|
+  | value | value |
+  </table>   only to compare a few items side by side (at most 8 rows and 5 columns); the result rows are already shown, so never repeat them
+  <note>One caveat, such as missing data or an assumption you made.</note>
+Open with a <text> block that answers the question directly. Write nothing outside the tags: no headings, no HTML and no SQL (the app shows the queries itself). Keep the whole answer short. End with:
   <suggestions>
   three short follow-up questions this database can answer, one per line
   </suggestions>
