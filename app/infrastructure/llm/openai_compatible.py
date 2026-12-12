@@ -69,7 +69,8 @@ class OpenAICompatibleClient(LLMClient):
     async def health(self) -> bool:
         try:
             response = await self._http.get("/models", timeout=5.0)
-            return response.status_code < 500
+            # A 401 or 403 means the key is wrong, so only a success counts as healthy.
+            return response.status_code < 400
         except httpx.HTTPError:
             return False
 

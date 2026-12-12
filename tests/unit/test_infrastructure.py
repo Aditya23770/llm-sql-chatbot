@@ -141,3 +141,17 @@ def test_bundled_configs_ask_for_low_reasoning_and_short_answers():
         assert data["generation"]["reasoning_effort"] == "low"
         assert "one short line" in data["prompt"]["output_format"]
         assert all(len(s.get("reasoning") or "") <= 170 for s in data["prompt"]["few_shots"])
+
+
+async def test_llm_health_is_false_when_the_key_is_rejected():
+    # Regression: health used to treat a 401 as healthy, hiding a wrong API key.
+    import httpx
+
+    from app.infrastructure.llm.openai_compatible import OpenAICompatibleClient
+
+    for status, expected in ((200, True), (401, False), (503, False)):
+        transport = httpx.MockTransport(lambda request, s=status: httpx.Response(s, json={}))
+        client = OpenAICompatibleClient(base_url="https://llm.invalid/v1", model="m", api_key="k",
+                                        transport=transport)
+        assert await client.health() is expected
+        await client.aclose()
