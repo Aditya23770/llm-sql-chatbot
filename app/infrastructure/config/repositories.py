@@ -1,0 +1,79 @@
+"""Runtime configuration: Redis first (edit prompts live, no redeploy), bundled JSON file as the fallback."""
+
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any
+
+from app.domain.entities import FewShotExample, GenerationOptions, PromptConfig, RateLimitConfig, RuntimeConfig
+from app.domain.ports import ConfigRepository
+
+logger = logging.getLogger(__name__)
+
+REDIS_CONFIG_KEY = "sqlchat:config:runtime"
+
+
+def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
+    """Validate and convert the JSON document into typed config objects."""
+    prompt = data["prompt"]
+    return RuntimeConfig(
+        prompt=PromptConfig(
+            version=str(prompt["version"]),
+            role=prompt["role"],
+            reasoning_steps=tuple(prompt["reasoning_steps"]),
+            rules=tuple(prompt["rules"]),
+            edge_cases=tuple(prompt.get("edge_cases", ())),
+            output_format=prompt["output_format"],
+            few_shots=tuple(FewShotExample(**shot) for shot in prompt.get("few_shots", ())),
+            reasoning_mode=prompt.get("reasoning_mode", "cot"),
+        ),
+        generation=GenerationOptions(**data.get("generation", {})),
+        rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
+        max_result_rows=int(data.get("max_result_rows", 200)),
+        max_question_length=int(data.get("max_question_length", 500)),
+    )
+
+
+class FileConfigRepository(ConfigRepository):
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._config: RuntimeConfig | None = None
+
+    def load_raw(self) -> dict[str, Any]:
+        return json.loads(self._path.read_text(encoding="utf-8"))
+
+    async def get_runtime_config(self) -> RuntimeConfig:
+        if self._config is None:
+            self._config = parse_runtime_config(self.load_raw())
+        return self._config
+
+
+class RedisConfigRepository(ConfigRepository):
+    """Reads the JSON document from Redis, keeps it in memory for `ttl_seconds`, falls back on any problem."""
+
+    def __init__(self, redis_client: Any, fallback: ConfigRepository, ttl_seconds: int = 60,
+                 key: str = REDIS_CONFIG_KEY) -> None:
+        self._redis = redis_client
+        self._fallback = fallback
+        self._ttl = ttl_seconds
+        self._key = key
+        self._cached: RuntimeConfig | None = None
+        self._loaded_at = 0.0
+
+    async def get_runtime_config(self) -> RuntimeConfig:
+        if self._cached is not None and time.monotonic() - self._loaded_at < self._ttl:
+            return self._cached
+        config = await self._read_redis()
+        if config is None:
+            config = await self._fallback.get_runtime_config()
+        self._cached, self._loaded_at = config, time.monotonic()
+        return config
+
+    async def _read_redis(self) -> RuntimeConfig | None:
+        try:
+            raw = await self._redis.get(self._key)
+            return parse_runtime_config(json.loads(raw)) if raw else None
+        except Exception as exc:  # bad JSON or Redis down: never take the app down with it
+            logger.warning("runtime config from redis unavailable (%s); using bundled defaults", exc)
+            return None
