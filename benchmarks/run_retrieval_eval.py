@@ -84,6 +84,39 @@ def threshold_hint(samples: list[dict]) -> list[str]:
     return lines
 
 
+SWEEP = (0.55, 0.60, 0.65, 0.70, 0.75, 0.80)
+SWEEP_K = 4  # the app's RAG_TOP_K
+
+
+def threshold_sweep(samples: list[dict], thresholds: tuple[float, ...] = SWEEP, k: int = SWEEP_K) -> list[str]:
+    """Recall@k and precision@k if RAG_MIN_SIMILARITY were each threshold (best match always kept), worked out
+    from the scores of one search with the cut off, so the sweep costs no extra embedding calls."""
+    usable = [s for s in samples if s.get("scores")]
+    if not usable:
+        return []
+    lines = ["", f"Threshold sweep at k = {k} (RAG_MIN_SIMILARITY; the best match is always kept):", "",
+             f"| Threshold | Recall@{k} | Precision@{k} | Tables kept (avg) | Questions missing a table |",
+             "|---|---|---|---|---|"]
+    for t in (0.0, *thresholds):
+        recalls, precisions, kept, misses = [], [], [], 0
+        for s in usable:
+            top = list(zip(s["retrieved"][:k], s["scores"][:k], strict=False))
+            keep = [tbl for i, (tbl, sc) in enumerate(top) if i == 0 or t <= 0 or sc >= t]
+            needed = set(s["expected"])
+            found = needed.intersection(keep)
+            recalls.append(len(found) / len(needed) if needed else 0.0)
+            precisions.append(len(found) / len(keep) if keep else 0.0)
+            kept.append(len(keep))
+            misses += found != needed
+        n = len(usable)
+        label = "off" if t == 0 else f"{t:.2f}"
+        lines.append(f"| {label} | {sum(recalls) / n:.2f} | {sum(precisions) / n:.2f} | {sum(kept) / n:.1f} | "
+                     f"{misses} of {n} |")
+    lines.append("")
+    lines.append(f"Precision here is over the tables actually kept, not over a fixed {k}.")
+    return lines
+
+
 def summarize(samples: list[dict]) -> str:
     mean = average([s["metrics"] for s in samples])
     search = [s.get("search_ms", 0) for s in samples]
@@ -109,6 +142,7 @@ def summarize(samples: list[dict]) -> str:
         "",
     ]
     lines += threshold_hint(samples)
+    lines += threshold_sweep(samples)
     lines += [
         "",
         "| Question | Needed tables | Top 5 retrieved (similarity) | Recall@5 |",

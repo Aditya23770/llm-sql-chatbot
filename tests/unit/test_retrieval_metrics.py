@@ -53,3 +53,14 @@ def test_report_shows_scores_and_a_threshold_hint():
     report = summarize([sample])
     assert "doctors (0.71), patients (0.48)" in report
     assert "at or below 0.71 keeps every needed table" in report
+
+
+def test_threshold_sweep_counts_recall_and_tables_kept():
+    from benchmarks.run_retrieval_eval import threshold_sweep
+
+    sample = {"id": "h05", "expected": ["appointments", "doctors"],
+              "retrieved": ["appointments", "doctors", "patients", "invoices"], "scores": [0.80, 0.66, 0.61, 0.52]}
+    rows = "\n".join(threshold_sweep([sample], (0.60, 0.70)))
+    assert "| off | 1.00 | 0.50 | 4.0 | 0 of 1 |" in rows
+    assert "| 0.60 | 1.00 | 0.67 | 3.0 | 0 of 1 |" in rows
+    assert "| 0.70 | 0.50 | 1.00 | 1.0 | 1 of 1 |" in rows

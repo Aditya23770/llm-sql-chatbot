@@ -101,7 +101,7 @@ endpoints that serve the reference answers. **Set it on a preview deployment onl
 python -m benchmarks.run_agent_eval --url https://YOUR-PREVIEW.vercel.app \
     --input-price 0.10 --output-price 0.40      # USD per 1M tokens for your model
 
-# Search quality: recall@k, precision@k, F1@k, hit@k (k = 1, 3, 4, 5), MRR and similarity scores
+# Search quality: recall@k, precision@k, F1@k, hit@k (k = 1, 3, 4, 5), MRR, similarity scores and a threshold sweep
 python -m benchmarks.run_retrieval_eval --url https://YOUR-PREVIEW.vercel.app
 
 # Safety: injections, data-change requests, off-topic questions
