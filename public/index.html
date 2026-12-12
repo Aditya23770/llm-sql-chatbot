@@ -364,7 +364,8 @@ function addTurn(question) {
 }
 
 function errorText(status, data) {
-  if (status === 429) return "That's a lot of questions in a short time. Try again in a minute.";
+  // The server says which limit was hit (a minute, today's or the demo's daily cap), so show its words.
+  if (status === 429) return data && typeof data.detail === "string" ? data.detail : "That's a lot of questions in a short time. Try again in a minute.";
   if (status === 503) return "The assistant isn't set up on this server yet.";
   if (data && typeof data.detail === "string") return data.detail;
   return "Something went wrong. Please try again.";
