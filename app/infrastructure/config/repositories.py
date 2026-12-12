@@ -47,7 +47,8 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
         ),
         generation=GenerationOptions(**data.get("generation", {})),
         rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
-        model=_model_config(data.get("model", {})),
+        model=_model_config(data.get("model", {}),
+                            str(data.get("generation", {}).get("reasoning_effort", "low") or "low")),
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
         gate=_gate(data.get("gate") or {}),
@@ -68,14 +69,17 @@ def _gate(gate: dict[str, Any]) -> GateConfig:
     )
 
 
-def _model_config(data: dict[str, Any]) -> ModelConfig:
+def _model_config(data: dict[str, Any], default_effort: str = "low") -> ModelConfig:
+    """A stage without its own reasoning_effort uses the generation default ("low" unless set), so a config
+    stored before per-stage effort existed still keeps hidden reasoning short."""
+
     def stage(key: str, default_tokens: int) -> StageOptions:
         raw = data.get(key, {})
         return StageOptions(
             max_tokens=int(raw.get("max_tokens", default_tokens)),
             temperature=float(raw.get("temperature", 0.0)),
             timeout_seconds=(float(raw["timeout_seconds"]) if raw.get("timeout_seconds") is not None else None),
-            reasoning_effort=str(raw.get("reasoning_effort", "")),
+            reasoning_effort=str(raw.get("reasoning_effort", default_effort)),
         )
 
     return ModelConfig(
