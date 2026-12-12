@@ -1,4 +1,4 @@
-from benchmarks.run_agent_eval import grade, number_in_text, percentile
+from app.services.evals.grading import grade, number_in_text, percentile
 
 
 def test_rows_must_match_ignoring_order_and_extra_columns():

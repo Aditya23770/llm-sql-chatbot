@@ -1,10 +1,12 @@
-"""Reference answers for the eval script. Off unless EVAL_REFERENCE_ENABLED is true.
+"""Eval endpoints. Off (404) unless EVAL_REFERENCE_ENABLED is true, which is meant for previews only.
 
-Only the reference SQL stored with a checked-in benchmark question can run here, looked up by its id,
-through the same read-only guard and executor as every other query. Nothing from the request becomes SQL.
+Only checked-in benchmark questions can be used, looked up by id. Their reference SQL runs through the same
+read-only executor as every other query, and nothing from the request becomes SQL or a question.
 """
 
 import json
+import time
+import uuid
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,6 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.dependencies import get_app_settings, get_container, require_api_key
 from app.container import Container
 from app.core.config import Settings
+from app.services.evals.grading import grade
+from app.services.job_sink import JobStoreSink
 
 router = APIRouter(prefix="/api/eval", tags=["eval"])
 
@@ -22,15 +26,47 @@ def _questions(path: str) -> dict[str, dict]:
     return {q["id"]: q for q in json.loads(Path(path).read_text(encoding="utf-8"))}
 
 
-@router.get("/reference/{question_id}", dependencies=[Depends(require_api_key)])
-async def reference(question_id: str, settings: Settings = Depends(get_app_settings),
-                    container: Container = Depends(get_container)) -> dict:
+def _question(settings: Settings, question_id: str) -> dict:
     if not settings.eval_reference_enabled:
         raise HTTPException(status_code=404, detail="Not found.")
     question = _questions(str(settings.eval_questions_path)).get(question_id)
     if question is None:
         raise HTTPException(status_code=404, detail="Unknown question id.")
+    return question
+
+
+async def _reference(question: dict, container: Container) -> dict:
     if not question.get("sql"):
-        return {"id": question_id, "expect_refusal": bool(question.get("expect_refusal")), "rows": []}
+        return {"id": question["id"], "expect_refusal": bool(question.get("expect_refusal")), "rows": []}
     columns, rows = await container.executor.fetch(question["sql"], 1000)
-    return {"id": question_id, "columns": columns, "rows": rows}
+    return {"id": question["id"], "columns": columns, "rows": rows}
+
+
+@router.get("/reference/{question_id}", dependencies=[Depends(require_api_key)])
+async def reference(question_id: str, settings: Settings = Depends(get_app_settings),
+                    container: Container = Depends(get_container)) -> dict:
+    return await _reference(_question(settings, question_id), container)
+
+
+@router.get("/run/{question_id}", dependencies=[Depends(require_api_key)])
+async def run(question_id: str, settings: Settings = Depends(get_app_settings),
+              container: Container = Depends(get_container)) -> dict:
+    """Asks one benchmark question through the full agent path (job store included) and grades it."""
+    question = _question(settings, question_id)
+    if container.agent is None or container.job_store is None:
+        raise HTTPException(status_code=503, detail="The assistant is not configured.")
+    expected = await _reference(question, container)
+    job_id = str(uuid.uuid4())
+    sink = JobStoreSink(container.job_store, job_id)
+    await sink.start()
+    started = time.perf_counter()
+    answer = await container.agent.run(question["question"], session_id="", sink=sink)
+    wall_ms = round((time.perf_counter() - started) * 1000)
+    result = answer.model_dump()
+    return {
+        "id": question_id, "level": question.get("level", ""), "job_id": job_id,
+        "status": sink.state.status, "passed": sink.state.status == "done" and grade(expected, result),
+        "wall_ms": wall_ms, "usage": answer.usage, "queries": [q.sql for q in answer.queries],
+        "analysis": answer.analysis or answer.reply or "", "progress": sink.state.progress,
+    }
+

@@ -85,3 +85,9 @@ def test_agent_not_configured_is_503():
     with TestClient(create_app(Settings(db_url="postgresql://u:p@db.invalid/x"), container)) as client:
         response = client.post("/api/query/start", json={"question": "q", "job_id": str(uuid.uuid4())})
     assert response.status_code == 503
+
+
+def test_eval_run_is_off_unless_enabled():
+    client, _, _ = make_client()
+    with client:
+        assert client.get("/api/eval/run/h01").status_code == 404

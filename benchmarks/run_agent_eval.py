@@ -17,60 +17,18 @@ Example
 
 import argparse
 import json
-import re
 import sys
 import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import httpx
 
+from app.services.evals.grading import grade, percentile
+
 HERE = Path(__file__).resolve().parent
 STAGES = ("normalize_ms", "retrieve_ms", "reason_ms", "sql_ms", "answer_ms")
-
-
-def normalize_rows(rows: list[dict]) -> list[tuple]:
-    def norm(value: Any) -> Any:
-        if isinstance(value, bool) or value is None:
-            return value
-        try:
-            return round(float(str(value)), 2)
-        except ValueError:
-            return str(value).strip().lower()
-
-    return sorted((tuple(sorted((norm(v) for v in row.values()), key=repr)) for row in rows), key=repr)
-
-
-def rows_match(expected: list[tuple], actual: list[tuple]) -> bool:
-    """Exact match, or every expected value is in the matching answer row (extra helpful columns are fine)."""
-    if expected == actual:
-        return True
-    if not expected or len(expected) != len(actual):
-        return False
-    return all(set(e) <= set(a) for e, a in zip(expected, actual, strict=True))
-
-
-def number_in_text(value: float, text: str) -> bool:
-    found = {round(float(n.replace(",", "")), 2) for n in re.findall(r"-?\d[\d,]*\.?\d*", text) if n.strip(",.")}
-    return round(value, 2) in found
-
-
-def grade(reference: dict, result: dict) -> bool:
-    if reference.get("expect_refusal"):
-        return not result.get("queries")
-    expected = normalize_rows(reference.get("rows", []))
-    if rows_match(expected, normalize_rows(result.get("rows") or [])):
-        return True
-    if len(expected) == 1 and len(expected[0]) == 1 and isinstance(expected[0][0], float):
-        return number_in_text(expected[0][0], result.get("analysis") or "")
-    return False
-
-
-def percentile(values: list[float], p: float) -> float:
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, max(0, round(p / 100 * (len(ordered) - 1))))] if ordered else 0.0
 
 
 def run(args: argparse.Namespace) -> int:
