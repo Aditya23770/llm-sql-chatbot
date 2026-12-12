@@ -16,6 +16,7 @@ from app.api.dependencies import get_app_settings, get_container, require_api_ke
 from app.container import Container
 from app.core.config import Settings
 from app.services.evals.grading import grade
+from app.services.evals.retrieval import KS, expected_tables, retrieval_metrics, table_from_heading
 from app.services.job_sink import JobStoreSink
 
 router = APIRouter(prefix="/api/eval", tags=["eval"])
@@ -70,3 +71,22 @@ async def run(question_id: str, settings: Settings = Depends(get_app_settings),
         "analysis": answer.analysis or answer.reply or "", "progress": sink.state.progress,
     }
 
+
+
+@router.get("/retrieval/{question_id}", dependencies=[Depends(require_api_key)])
+async def retrieval(question_id: str, settings: Settings = Depends(get_app_settings),
+                    container: Container = Depends(get_container)) -> dict:
+    """Searches the knowledge base with one benchmark question and scores the top chunks against the tables
+    its reference SQL reads (recall@k, precision@k, hit@k for k = 1, 3, 5, and MRR)."""
+    question = _question(settings, question_id)
+    if not question.get("sql"):
+        raise HTTPException(status_code=404, detail="This question has no reference SQL to score against.")
+    if container.knowledge_base is None:
+        raise HTTPException(status_code=503, detail="The knowledge base is not configured.")
+    started = time.perf_counter()
+    chunks = await container.knowledge_base.search(question["question"], max(KS))
+    search_ms = round((time.perf_counter() - started) * 1000)
+    expected = expected_tables(question["sql"])
+    retrieved = [table_from_heading(c.heading) for c in chunks]
+    return {"id": question_id, "level": question.get("level", ""), "expected": expected, "retrieved": retrieved,
+            "search_ms": search_ms, "metrics": retrieval_metrics(expected, retrieved)}

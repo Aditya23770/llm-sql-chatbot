@@ -148,3 +148,26 @@ def test_datamap_lists_tables_without_join_notes():
 def test_eval_reference_is_off_unless_enabled():
     with make_client() as client:
         assert client.get("/api/eval/reference/h01").status_code == 404
+        assert client.get("/api/eval/retrieval/h01").status_code == 404
+
+
+def test_eval_retrieval_scores_the_top_chunks_against_the_reference_tables():
+    from app.domain.entities import KnowledgeChunk
+
+    class FakeKB:
+        async def search(self, question, k):
+            return [KnowledgeChunk("s", "Table doctors", "x"), KnowledgeChunk("s", "Table patients", "y")]
+
+        async def aclose(self):
+            return None
+
+    llm, schema, executor, config = FakeLLM("x"), FakeSchema(), FakeExecutor(), default_config()
+    service = TextToSQLService(llm, schema, executor, NullCache(), config)
+    container = Container(llm, schema, executor, NullCache(), config, MemoryRateLimiter(), service,
+                          knowledge_base=FakeKB())
+    settings = Settings(db_url="postgresql://u:p@db.invalid/x", eval_reference_enabled=True)
+    with TestClient(create_app(settings, container)) as client:
+        body = client.get("/api/eval/retrieval/h01").json()
+    assert body["expected"] == ["patients"] and body["retrieved"] == ["doctors", "patients"]
+    assert body["metrics"]["recall@1"] == 0.0 and body["metrics"]["recall@3"] == 1.0
+    assert body["metrics"]["precision@3"] == 0.333 and body["metrics"]["mrr"] == 0.5

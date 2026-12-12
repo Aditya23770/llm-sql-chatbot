@@ -1,0 +1,38 @@
+from app.services.evals.retrieval import average, expected_tables, retrieval_metrics, table_from_heading
+
+
+def test_expected_tables_skips_cte_names():
+    sql = ("WITH busy AS (SELECT doctor_id FROM appointments) "
+           "SELECT d.full_name FROM doctors d JOIN busy b ON b.doctor_id = d.doctor_id")
+    assert expected_tables(sql) == ["appointments", "doctors"]
+
+
+def test_table_from_heading():
+    assert table_from_heading("Table Patients") == "patients"
+
+
+def test_metrics_at_k():
+    m = retrieval_metrics(["appointments", "doctors"], ["patients", "doctors", "billing", "appointments", "x"])
+    assert m["recall@1"] == 0.0 and m["hit@1"] == 0.0
+    assert m["recall@3"] == 0.5 and m["precision@3"] == 0.333 and m["hit@3"] == 1.0
+    assert m["recall@5"] == 1.0 and m["precision@5"] == 0.4
+    assert m["mrr"] == 0.5
+
+
+def test_nothing_retrieved_scores_zero():
+    m = retrieval_metrics(["patients"], [])
+    assert m["recall@5"] == 0.0 and m["mrr"] == 0.0
+
+
+def test_average():
+    assert average([{"a": 1.0}, {"a": 0.0}]) == {"a": 0.5}
+
+
+def test_report_lists_each_k_and_each_question():
+    from benchmarks.run_retrieval_eval import summarize
+
+    sample = {"id": "h01", "expected": ["patients"], "retrieved": ["patients", "doctors"], "search_ms": 120,
+              "metrics": retrieval_metrics(["patients"], ["patients", "doctors"])}
+    report = summarize([sample])
+    assert "| 1 | 1.00 | 1.00 | 1.00 |" in report and "| 5 | 1.00 | 0.20 | 1.00 |" in report
+    assert "| h01 | patients | patients, doctors | 1.00 |" in report
