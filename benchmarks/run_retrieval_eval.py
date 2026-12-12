@@ -76,7 +76,6 @@ def threshold_hint(samples: list[dict]) -> list[str]:
     if not needed:
         return []
     lines = [
-        "",
         f"Similarity of needed tables: lowest {min(needed):.2f}, median {percentile(needed, 50):.2f}. "
         + (f"Other retrieved tables: highest {max(other):.2f}, median {percentile(other, 50):.2f}." if other else ""),
         f"A RAG_MIN_SIMILARITY at or below {min(needed):.2f} keeps every needed table in this set.",
