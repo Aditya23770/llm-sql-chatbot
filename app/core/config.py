@@ -40,18 +40,10 @@ class Settings(BaseSettings):
     runtime_config_ttl_seconds: int = 60
 
     # RAG over the project docs in docs/knowledge_base (build the index with scripts/build_rag_index.py).
-<<<<<<< HEAD
     # RAG is a core product feature and is ALWAYS on (no enable flag). The embedding endpoint and key
     # default to the LLM's when unset.
-=======
-    # Embeddings run locally with fastembed (all-MiniLM-L6-v2). The index and the live app must use the same model.
-    rag_enabled: bool = False
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
     rag_top_k: int = 4
-    embedding_provider: str = "fastembed"  # fastembed | openai
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    embedding_cache_dir: str = ""  # empty = a fastembed folder in the system temp dir
-    # Only for EMBEDDING_PROVIDER=openai; empty = reuse the LLM's endpoint and key.
+    embedding_model: str = "gemini-embedding-001"
     embedding_base_url: str = ""
     embedding_api_key: str = ""
     # Output dimension requested from the embedding model (Matryoshka). 0 = use the provider default
@@ -71,6 +63,7 @@ class Settings(BaseSettings):
     job_ttl_seconds: int = 300  # polling job record lifetime
 
     # API protection
+    admin_token: str = ""  # enables POST /api/admin/* when set; send it as the X-Admin-Token header
     api_key: str = ""  # optional: when set, /api/query also requires the X-API-Key header
     trust_proxy_headers: bool = True  # read the client IP from x-forwarded-for (true on Vercel)
     cors_origins: list[str] = []  # the bundled UI is same-origin and needs none

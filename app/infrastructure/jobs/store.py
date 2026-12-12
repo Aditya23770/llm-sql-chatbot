@@ -5,7 +5,6 @@ GET /api/query/status/{id}), so a plain load/save of a single JSON record is rac
 one instance; `redis` lets the poller reach a job started on another instance. Jobs expire by TTL.
 """
 
-import json
 import logging
 import time
 from collections import OrderedDict

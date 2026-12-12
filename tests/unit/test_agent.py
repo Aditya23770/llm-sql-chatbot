@@ -2,8 +2,6 @@
 
 from collections.abc import AsyncIterator
 
-import pytest
-
 from app.domain.contracts import SchemaRules
 from app.domain.entities import (
     Column,

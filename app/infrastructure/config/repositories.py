@@ -6,26 +6,17 @@ import time
 from pathlib import Path
 from typing import Any
 
-<<<<<<< HEAD
-from app.domain.entities import (
-    FewShotExample,
-    GenerationOptions,
-    ModelConfig,
-    PromptConfig,
-    RateLimitConfig,
-    RuntimeConfig,
-    StageOptions,
-=======
 from app.domain.contracts import GateResponse
 from app.domain.entities import (
     FewShotExample,
     GateConfig,
     GateExample,
     GenerationOptions,
+    ModelConfig,
     PromptConfig,
     RateLimitConfig,
     RuntimeConfig,
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
+    StageOptions,
 )
 from app.domain.ports import ConfigRepository
 

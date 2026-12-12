@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 """Pydantic contracts validated at module boundaries.
 
 Domain entities (app/domain/entities.py) stay as plain dataclasses for the core flow. These models are
@@ -10,9 +9,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # --------------------------------------------------------------------------------------------------
 # Schema-rules config (data/healthcare_schema_rules.json), shared by the RAG indexer and rule engine.
@@ -47,7 +46,7 @@ class SchemaRules(BaseModel):
     tables: dict[str, TableRule]
 
     @classmethod
-    def from_file(cls, path: Path) -> "SchemaRules":
+    def from_file(cls, path: Path) -> SchemaRules:
         return cls.model_validate(json.loads(Path(path).read_text(encoding="utf-8")))
 
     def has_table(self, table: str) -> bool:
@@ -81,7 +80,7 @@ class RuleCheckResult(BaseModel):
         return [v.message for v in self.violations]
 
     @classmethod
-    def passed(cls) -> "RuleCheckResult":
+    def passed(cls) -> RuleCheckResult:
         return cls(ok=True)
 
 
@@ -151,17 +150,11 @@ class JobState(BaseModel):
     analysis_so_far: str = ""
     result: dict[str, Any] | None = None  # final answer payload when status == done
     error: str | None = None
-=======
-"""Pydantic contracts for the two model calls.
 
-Call 1 (the gate) normalizes the question, checks it for safety and decides its scope.
-Call 2 (the answer) writes either one SQL query or a plain-text reply, plus follow-up questions.
-Both calls must return one JSON object that validates against these models; anything else is rejected.
-"""
-
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+# --------------------------------------------------------------------------------------------------
+# Contracts for the gate call (normalize, safety check, scope check) and the answer call.
+# Both calls must return one JSON object that validates against these models.
+# --------------------------------------------------------------------------------------------------
 
 SafetyCategory = Literal[
     "none",
@@ -205,7 +198,7 @@ class SafetyCheck(_Contract):
     reason: str | None = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
-    def _category_matches(self) -> "SafetyCheck":
+    def _category_matches(self) -> SafetyCheck:
         # "unsafe but no category" or "safe with a category" are contradictions: fail closed.
         if not self.safe and self.category == "none":
             self.category = "other"
@@ -266,8 +259,7 @@ class AnswerResponse(_Contract):
     _clean_suggestions = field_validator("suggestions", mode="before")(lambda v: _clean_list(v))
 
     @model_validator(mode="after")
-    def _exactly_one_answer(self) -> "AnswerResponse":
+    def _exactly_one_answer(self) -> AnswerResponse:
         if bool(self.sql) == bool(self.reply):
             raise ValueError("exactly one of 'sql' or 'reply' must be set")
         return self
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239

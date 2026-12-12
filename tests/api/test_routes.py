@@ -10,12 +10,12 @@ from tests.fakes import FakeExecutor, FakeLLM, FakeSchema, default_config
 
 
 def make_client(api_key: str = "", reply: str | list[str] = "<sql>SELECT name FROM customers;</sql>",
-                gate: bool = False) -> TestClient:
+                admin_token: str = "", gate: bool = False) -> TestClient:
     llm = FakeLLM(reply)
     schema, executor, config = FakeSchema(), FakeExecutor(), default_config(gate=gate)
     service = TextToSQLService(llm, schema, executor, NullCache(), config)
     container = Container(llm, schema, executor, NullCache(), config, MemoryRateLimiter(), service)
-    settings = Settings(api_key=api_key, db_url="postgresql://u:p@db.invalid/x")
+    settings = Settings(api_key=api_key, admin_token=admin_token, db_url="postgresql://u:p@db.invalid/x")
     return TestClient(create_app(settings, container))
 
 
@@ -63,7 +63,6 @@ def test_examples_come_from_config_and_skip_refusals():
 
 def test_no_admin_routes_are_exposed():
     with make_client() as client:
-<<<<<<< HEAD
         assert client.post("/api/admin/rag/rebuild", headers={"X-Admin-Token": "x"}).status_code == 404
 
 
@@ -103,9 +102,6 @@ def test_admin_rebuild_errors_do_not_leak_details(monkeypatch):
 
 def test_admin_routes_are_hidden_from_the_api_docs():
     with make_client(admin_token="right") as client:
-=======
-        assert client.post("/api/admin/rag/rebuild").status_code in (404, 405)
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
         assert "/api/admin" not in client.get("/openapi.json").text
 
 

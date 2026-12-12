@@ -42,7 +42,7 @@ class SqlRuleEngine:
         self._dialect = dialect
 
     @classmethod
-    def from_file(cls, path: Path, dialect: str = "postgres") -> "SqlRuleEngine":
+    def from_file(cls, path: Path, dialect: str = "postgres") -> SqlRuleEngine:
         return cls(SchemaRules.from_file(path), dialect)
 
     def check(self, sql: str) -> RuleCheckResult:

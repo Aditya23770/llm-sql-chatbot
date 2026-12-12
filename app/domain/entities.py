@@ -64,7 +64,7 @@ class QueryResult:
 class GenerationOptions:
     max_tokens: int = 512
     temperature: float = 0.0
-<<<<<<< HEAD
+    json_mode: bool = False  # ask the server for a JSON object (response_format), when it supports it
     # Reasoning-model thinking budget: "low"/"none" turns off hidden chain-of-thought (far fewer tokens,
     # lower latency). Empty string leaves the model's default on. Sent only when non-empty.
     reasoning_effort: str = ""
@@ -98,10 +98,6 @@ class ModelConfig:
     normalize: StageOptions = StageOptions(max_tokens=1024)  # short output, but leave room to think
     reason: StageOptions = StageOptions(max_tokens=4096)     # the gather-phase action turns
     answer: StageOptions = StageOptions(max_tokens=3072)     # the streamed final analysis
-=======
-    json_mode: bool = False  # ask the server for a JSON object (response_format), when it supports it
-    reasoning_effort: str | None = None  # "low" | "medium" | "high" for models that think first (GLM-5.3)
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
 
 
 @dataclass(frozen=True)

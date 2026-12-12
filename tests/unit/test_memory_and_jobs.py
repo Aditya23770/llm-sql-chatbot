@@ -1,6 +1,5 @@
 """Unit tests for session memory and the polling job store."""
 
-import pytest
 
 from app.domain.contracts import JobState, MemoryTurn
 from app.infrastructure.jobs.store import InMemoryJobStore, RedisJobStore, build_job_store

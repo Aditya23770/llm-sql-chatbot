@@ -12,7 +12,7 @@ from string import Template
 from app.core.config import PROJECT_ROOT
 from app.domain.contracts import MemoryTurn
 from app.domain.entities import DatabaseSchema, KnowledgeChunk, PromptConfig
-from app.services.prompt_builder import PromptBuilder
+from app.services.prompting.prompt_builder import PromptBuilder
 
 PROMPTS_DIR = PROJECT_ROOT / "prompts"
 _builder = PromptBuilder()

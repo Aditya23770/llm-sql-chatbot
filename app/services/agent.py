@@ -8,12 +8,11 @@ streamed. Progress lines and the streamed answer are written to a JobSink for th
 
 import logging
 import re
-import time
 from typing import Any
 
+from app.core.exceptions import SQLGenerationError, UnsafeSQLError
 from app.domain.contracts import (
     AgentAnswer,
-    JobState,
     MemoryTurn,
     NormalizedQuery,
     SqlQueryUsed,
@@ -29,9 +28,8 @@ from app.domain.ports import (
 )
 from app.services.agent_prompts import ANSWER_INSTRUCTION, agent_system_prompt, normalizer_prompt
 from app.services.agent_protocol import extract_analysis, extract_suggestions, parse_action
-from app.services.sql_guard import SQLGuard
+from app.services.guardrails.sql_guard import SQLGuard
 from app.services.sql_rule_engine import SqlRuleEngine
-from app.core.exceptions import SQLGenerationError, UnsafeSQLError
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +90,7 @@ class AgentService:
         sink = sink or JobSink()
         try:
             return await self._run(question, session_id, sink)
-        except Exception as exc:  # the loop must fail cleanly, never leak internals
+        except Exception:  # the loop must fail cleanly, never leak internals
             logger.exception("agent run failed")
             await sink.fail("Something went wrong while answering. Please try again.")
             return AgentAnswer(reply="Something went wrong while answering. Please try again.")

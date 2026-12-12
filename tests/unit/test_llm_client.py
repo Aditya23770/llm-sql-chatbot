@@ -59,14 +59,16 @@ async def test_streaming_yields_incremental_pieces():
 
 
 async def test_rate_limited_gives_a_clear_message():
-    handler = lambda r: httpx.Response(429, headers={"retry-after": "7"}, json={"error": "slow down"})
+    def handler(r):
+        return httpx.Response(429, headers={"retry-after": "7"}, json={"error": "slow down"})
     with pytest.raises(LLMUnavailableError) as exc:
         await _client(handler).complete_messages([{"role": "user", "content": "hi"}], OPTS)
     assert "rate limited" in str(exc.value).lower() and "7" in str(exc.value)
 
 
 async def test_streaming_error_status_raises():
-    handler = lambda r: httpx.Response(500, content=b"nope")
+    def handler(r):
+        return httpx.Response(500, content=b"nope")
     with pytest.raises(LLMUnavailableError):
         async for _ in _client(handler).stream_messages([{"role": "user", "content": "hi"}], OPTS):
             pass

@@ -20,12 +20,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import PROJECT_ROOT
-<<<<<<< HEAD
 from app.domain.contracts import ColumnRule, SchemaRules
-from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
-=======
-from app.infrastructure.rag.embedder import Embedder, to_pgvector
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
+from app.infrastructure.rag.embedder import Embedder, OpenAICompatibleEmbedder, to_pgvector
 
 KB_DIR = PROJECT_ROOT / "docs" / "knowledge_base"
 DEFAULT_RULES_PATH = PROJECT_ROOT / "data" / "healthcare_schema_rules.json"
@@ -93,12 +89,8 @@ async def embed_chunks(embedder: Embedder, chunks: list[Chunk]) -> list[list[flo
     return vectors
 
 
-<<<<<<< HEAD
 async def build_index(engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, *,
                       chunks: list[Chunk] | None = None, rules_path: Path | None = None) -> IndexReport:
-=======
-async def build_index(engine: AsyncEngine, embedder: Embedder, kb_dir: Path = KB_DIR) -> IndexReport:
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
     started = time.perf_counter()
     if chunks is None:
         rules = SchemaRules.from_file(rules_path or DEFAULT_RULES_PATH)

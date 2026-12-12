@@ -24,6 +24,16 @@ logger = logging.getLogger(__name__)
 _RATE_LIMIT_HEADERS = ("x-ratelimit-remaining", "x-ratelimit-limit", "x-ratelimit-reset", "retry-after")
 
 
+def _optional_fields(options: GenerationOptions) -> dict:
+    """Fields only some servers accept. Sent when set; dropped on a 400 by complete_messages."""
+    optional: dict = {}
+    if options.json_mode:
+        optional["response_format"] = {"type": "json_object"}
+    if options.reasoning_effort:
+        optional["reasoning_effort"] = options.reasoning_effort
+    return optional
+
+
 class OpenAICompatibleClient(LLMClient):
     def __init__(
         self,
@@ -47,8 +57,8 @@ class OpenAICompatibleClient(LLMClient):
             "max_tokens": options.max_tokens,
             "temperature": options.temperature,
             "stream": stream,
+            **_optional_fields(options),
         }
-<<<<<<< HEAD
 
     async def complete(self, system_prompt: str, user_message: str, options: GenerationOptions) -> Completion:
         return await self.complete_messages(
@@ -62,23 +72,14 @@ class OpenAICompatibleClient(LLMClient):
         cap = httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
         try:
             response = await self._http.post("/chat/completions", json=body, timeout=cap)
-            _log_rate_limits(response)
-=======
-        optional = {}
-        if options.json_mode:
-            optional["response_format"] = {"type": "json_object"}
-        if options.reasoning_effort:
-            optional["reasoning_effort"] = options.reasoning_effort
-        body |= optional
-        try:
-            response = await self._http.post("/chat/completions", json=body)
+            optional = _optional_fields(options)
             if response.status_code == 400 and optional:
                 # Some servers or models reject JSON mode or reasoning effort; the prompt still asks for short
-                # JSON, so retry once with only the basic fields.
+                # output, so retry once with only the basic fields.
                 for key in optional:
-                    body.pop(key)
-                response = await self._http.post("/chat/completions", json=body)
->>>>>>> 6057d468d3885d008a8f8ee8cb5c7380781e6239
+                    body.pop(key, None)
+                response = await self._http.post("/chat/completions", json=body, timeout=cap)
+            _log_rate_limits(response)
             response.raise_for_status()
             data = response.json()
             text = data["choices"][0]["message"]["content"] or ""
