@@ -33,13 +33,13 @@ async def require_admin(
 
 @router.post("/rag/rebuild", dependencies=[Depends(require_admin)])
 async def rebuild_rag_index(settings: Settings = Depends(get_app_settings)) -> dict:
-    """Re-embed docs/knowledge_base into rag.kb_chunks. Run once after the docs change."""
+    """Re-embed the schema rules into rag.kb_chunks. Run once after the schema (or its rules) change."""
     if not settings.db_url:
         raise HTTPException(status_code=503, detail="The database is not configured.")
     engine = create_engine(settings.db_url)
     embedder = build_embedder(settings)
     try:
-        report = await build_index(engine, embedder)
+        report = await build_index(engine, embedder, rules_path=settings.schema_rules_path)
     except Exception as exc:
         logger.error("rag rebuild failed: %s", exc.__class__.__name__)
         raise HTTPException(status_code=502, detail="The index could not be built. See the server logs.") from None

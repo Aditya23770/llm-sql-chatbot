@@ -77,7 +77,7 @@ def test_admin_rebuild_returns_counts_only(monkeypatch):
     from app.api.routes import admin
     from app.infrastructure.rag.indexer import IndexReport
 
-    async def fake_build(engine, embedder):
+    async def fake_build(engine, embedder, **kwargs):
         return IndexReport(3, ["01-project-overview.md"], 768, "BAAI/bge-base-en-v1.5", 0.4)
 
     monkeypatch.setattr(admin, "build_index", fake_build)
@@ -90,7 +90,7 @@ def test_admin_rebuild_returns_counts_only(monkeypatch):
 def test_admin_rebuild_errors_do_not_leak_details(monkeypatch):
     from app.api.routes import admin
 
-    async def failing_build(engine, embedder):
+    async def failing_build(engine, embedder, **kwargs):
         raise RuntimeError("password authentication failed for user neondb_owner at db.invalid")
 
     monkeypatch.setattr(admin, "build_index", failing_build)

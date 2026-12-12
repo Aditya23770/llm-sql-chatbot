@@ -44,6 +44,9 @@ logs/
 
 # Added by code-review-graph
 .code-review-graph/
+local_files/
+.env
 
-# Local Claude Code settings
+# Claude Code local settings
 .claude/
+

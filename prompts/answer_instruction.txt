@@ -1,0 +1,1 @@
+You now have everything. Write the final answer for the user now (Phase B): a concise analysis of what the results show, then the <suggestions> block with three follow-up questions. Do not write any more SQL or status lines.

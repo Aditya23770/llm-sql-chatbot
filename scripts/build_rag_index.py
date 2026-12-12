@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.core.config import Settings  # noqa: E402
-from app.infrastructure.rag.indexer import KB_DIR, collect_chunks  # noqa: E402
+from app.domain.contracts import SchemaRules  # noqa: E402
+from app.infrastructure.rag.indexer import KB_DIR, collect_schema_chunks  # noqa: E402
 
 COLUMN_DOC = KB_DIR / "04-healthcare-columns.md"
 HINTS = ROOT / "data" / "healthcare_schema_hints.json"
@@ -57,7 +58,7 @@ async def build() -> None:
         sys.exit("DATABASE_URL (or DB_URL) is not set. Put it in .env or the environment.")
     engine, embedder = create_engine(settings.db_url), build_embedder(settings)
     try:
-        report = await build_index(engine, embedder)
+        report = await build_index(engine, embedder, rules_path=settings.schema_rules_path)
     finally:
         await embedder.aclose()
         await engine.dispose()
@@ -75,10 +76,11 @@ def main() -> None:
         print(f"Wrote {COLUMN_DOC.relative_to(ROOT)}.")
         return
     if args.dry_run:
-        chunks = collect_chunks()
+        rules = SchemaRules.from_file(Settings().schema_rules_path)
+        chunks = collect_schema_chunks(rules)
         chars = sum(len(c.heading) + len(c.content) for c in chunks)
         for c in chunks:
-            print(f"{c.source:32} {len(c.content):5} chars  {c.heading}")
+            print(f"{c.source:20} {len(c.content):5} chars  {c.heading}")
         print(f"{len(chunks)} chunks, about {chars // 4:,} tokens to embed.")
         return
     asyncio.run(build())

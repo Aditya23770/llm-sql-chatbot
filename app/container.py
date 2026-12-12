@@ -32,11 +32,12 @@ from app.services.text_to_sql_service import TextToSQLService
 
 
 def build_embedder(settings: Settings) -> OpenAICompatibleEmbedder:
-    """Embeddings default to the LLM's endpoint and key (Together serves both)."""
+    """Embeddings default to the LLM's endpoint and key when their own are unset."""
     return OpenAICompatibleEmbedder(
         base_url=settings.embedding_base_url or settings.llm_base_url,
         model=settings.embedding_model,
         api_key=settings.embedding_api_key or settings.llm_api_key,
+        dimensions=settings.embedding_dimensions,
     )
 
 
@@ -83,8 +84,9 @@ class Container:
                 settings.schema_cache_ttl_seconds,
             )
             executor = PostgresQueryExecutor(engine, settings.db_statement_timeout_ms, settings.db_schema)
-            if settings.rag_enabled:
-                knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings))
+            # RAG is a core feature and always on. Retrieval never raises (it falls back to no context),
+            # so an unbuilt index or an unreachable embedder degrades gracefully rather than breaking answers.
+            knowledge_base = PgVectorKnowledgeBase(engine, build_embedder(settings))
         else:
             schema_repository = executor = UnconfiguredDatabase()
         cache = build_cache(settings.cache_backend, settings.cache_ttl_seconds, redis)

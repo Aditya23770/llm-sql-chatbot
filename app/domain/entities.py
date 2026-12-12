@@ -64,6 +64,39 @@ class QueryResult:
 class GenerationOptions:
     max_tokens: int = 512
     temperature: float = 0.0
+    # Reasoning-model thinking budget: "low"/"none" turns off hidden chain-of-thought (far fewer tokens,
+    # lower latency). Empty string leaves the model's default on. Sent only when non-empty.
+    reasoning_effort: str = ""
+
+
+@dataclass(frozen=True)
+class StageOptions:
+    """Per-stage generation + latency cap. timeout_seconds None = use the client default."""
+
+    max_tokens: int = 512
+    temperature: float = 0.0
+    timeout_seconds: float | None = None
+    reasoning_effort: str = ""
+
+    def generation(self) -> "GenerationOptions":
+        return GenerationOptions(
+            max_tokens=self.max_tokens, temperature=self.temperature, reasoning_effort=self.reasoning_effort
+        )
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    """Redis-seeded model settings. Empty name/api_key/base_url mean 'use the deployment's env default'.
+    The client stays OpenAI-compatible (Together AI), so switching model/key here needs no redeploy."""
+
+    name: str = ""
+    api_key: str = ""
+    base_url: str = ""
+    # Budgets must cover this model's hidden reasoning tokens (counted inside max_tokens) PLUS the
+    # visible output; too small and the model thinks past the cap and returns empty content.
+    normalize: StageOptions = StageOptions(max_tokens=1024)  # short output, but leave room to think
+    reason: StageOptions = StageOptions(max_tokens=4096)     # the gather-phase action turns
+    answer: StageOptions = StageOptions(max_tokens=3072)     # the streamed final analysis
 
 
 @dataclass(frozen=True)
@@ -102,5 +135,6 @@ class RuntimeConfig:
     prompt: PromptConfig
     generation: GenerationOptions
     rate_limits: RateLimitConfig
+    model: ModelConfig = field(default_factory=ModelConfig)
     max_result_rows: int = 200
     max_question_length: int = 500

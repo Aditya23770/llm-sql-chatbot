@@ -6,7 +6,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.domain.entities import FewShotExample, GenerationOptions, PromptConfig, RateLimitConfig, RuntimeConfig
+from app.domain.entities import (
+    FewShotExample,
+    GenerationOptions,
+    ModelConfig,
+    PromptConfig,
+    RateLimitConfig,
+    RuntimeConfig,
+    StageOptions,
+)
 from app.domain.ports import ConfigRepository
 
 logger = logging.getLogger(__name__)
@@ -36,8 +44,28 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
         ),
         generation=GenerationOptions(**data.get("generation", {})),
         rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
+        model=_model_config(data.get("model", {})),
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
+    )
+
+
+def _model_config(data: dict[str, Any]) -> ModelConfig:
+    def stage(key: str, default_tokens: int) -> StageOptions:
+        raw = data.get(key, {})
+        return StageOptions(
+            max_tokens=int(raw.get("max_tokens", default_tokens)),
+            temperature=float(raw.get("temperature", 0.0)),
+            timeout_seconds=(float(raw["timeout_seconds"]) if raw.get("timeout_seconds") is not None else None),
+        )
+
+    return ModelConfig(
+        name=str(data.get("name", "")),
+        api_key=str(data.get("api_key", "")),
+        base_url=str(data.get("base_url", "")),
+        normalize=stage("normalize", 256),
+        reason=stage("reason", 1024),
+        answer=stage("answer", 900),
     )
 
 

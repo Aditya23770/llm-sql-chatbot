@@ -7,17 +7,22 @@ from app.core.exceptions import LLMUnavailableError
 
 class OpenAICompatibleEmbedder:
     def __init__(self, base_url: str, model: str, api_key: str = "", timeout_seconds: float = 30.0,
-                 transport: httpx.AsyncBaseTransport | None = None) -> None:
+                 dimensions: int = 0, transport: httpx.AsyncBaseTransport | None = None) -> None:
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = httpx.AsyncClient(base_url=base_url.rstrip("/"), headers=headers, timeout=timeout_seconds,
                                        transport=transport)
         self.model = model
+        # Matryoshka output size requested from the provider. 0 = omit the param and take the default.
+        self._dimensions = int(dimensions)
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
+        body: dict = {"model": self.model, "input": texts}
+        if self._dimensions > 0:
+            body["dimensions"] = self._dimensions
         try:
-            response = await self._http.post("/embeddings", json={"model": self.model, "input": texts})
+            response = await self._http.post("/embeddings", json=body)
             response.raise_for_status()
             data = sorted(response.json()["data"], key=lambda item: item.get("index", 0))
             vectors = [[float(x) for x in item["embedding"]] for item in data]

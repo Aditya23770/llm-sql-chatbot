@@ -1,11 +1,17 @@
-"""Builds the RAG index: markdown in docs/knowledge_base -> chunks -> embeddings -> rag.kb_chunks (pgvector).
+"""Builds the RAG index: the schema rules config -> one enriched chunk per table -> embeddings ->
+rag.kb_chunks (pgvector).
+
+The index holds ONLY schema knowledge (every table with its columns: type, nullability, description,
+examples, allowed values and ranges), read from data/healthcare_schema_rules.json - the same source of
+truth the deterministic rule engine uses. Project prose (overview, architecture, dataset notes, evals)
+and persona are deliberately NOT indexed: persona is a prompt skill, and retrieval exists to feed the
+model the exact columns a question touches.
 
 Run on demand only, from POST /api/admin/rag/rebuild or `python -m scripts.build_rag_index`.
 The table is rebuilt in one transaction after every embedding succeeded, so a failed run leaves
 the previous index in place.
 """
 
-import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,13 +20,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import PROJECT_ROOT
+from app.domain.contracts import ColumnRule, SchemaRules
 from app.infrastructure.rag.embedder import OpenAICompatibleEmbedder, to_pgvector
 
 KB_DIR = PROJECT_ROOT / "docs" / "knowledge_base"
-MAX_CHUNK_CHARS = 1500
+DEFAULT_RULES_PATH = PROJECT_ROOT / "data" / "healthcare_schema_rules.json"
 BATCH_SIZE = 32
-
-_HEADING = re.compile(r"^(#{1,3})\s+(.*)$")
 
 
 @dataclass(frozen=True)
@@ -40,47 +45,39 @@ class IndexReport:
     extra: dict = field(default_factory=dict)
 
 
-def chunk_markdown(source: str, markdown: str, max_chars: int = MAX_CHUNK_CHARS) -> list[Chunk]:
-    """One chunk per section (# to ###), long sections split on blank lines. The heading stays with its text."""
-    title, heading, buffer, sections = "", "", [], []
+def _fmt_num(value: float | None) -> str:
+    if value is None:
+        return ""
+    return str(int(value)) if float(value).is_integer() else str(value)
 
-    def flush() -> None:
-        body = "\n".join(buffer).strip()
-        if body:
-            sections.append((heading or title or source, body))
-        buffer.clear()
 
-    for line in markdown.splitlines():
-        match = _HEADING.match(line)
-        if match:
-            flush()
-            if len(match.group(1)) == 1 and not title:
-                title = match.group(2).strip()
-                heading = title
-            else:
-                heading = f"{title}: {match.group(2).strip()}" if title else match.group(2).strip()
-            continue
-        buffer.append(line)
-    flush()
+def _render_column(name: str, rule: ColumnRule) -> str:
+    not_null = "" if rule.nullable else ", not null"
+    line = f"- {name} ({rule.data_type}{not_null})"
+    if rule.description.strip():
+        line += f": {rule.description.strip()}"
+    extra: list[str] = []
+    if rule.examples:
+        extra.append("e.g. " + ", ".join(rule.examples[:5]))
+    if rule.allowed_values is not None:
+        extra.append("allowed: " + ", ".join(map(str, rule.allowed_values)))
+    if rule.min is not None or rule.max is not None:
+        extra.append(f"range {_fmt_num(rule.min)}..{_fmt_num(rule.max)}")
+    if extra:
+        line += ". " + "; ".join(extra)
+    return line.rstrip(".") + "."
 
+
+def collect_schema_chunks(rules: SchemaRules) -> list[Chunk]:
+    """One chunk per table: the table's purpose and every column with its type, constraints and examples."""
+    source = f"{rules.schema_name} schema"
     chunks: list[Chunk] = []
-    for name, body in sections:
-        piece = ""
-        for paragraph in re.split(r"\n\s*\n", body):
-            paragraph = paragraph.strip()
-            if piece and len(piece) + len(paragraph) + 2 > max_chars:
-                chunks.append(Chunk(source, name, piece))
-                piece = ""
-            piece = f"{piece}\n\n{paragraph}" if piece else paragraph[: max_chars * 2]
-        if piece:
-            chunks.append(Chunk(source, name, piece))
-    return chunks
-
-
-def collect_chunks(kb_dir: Path = KB_DIR) -> list[Chunk]:
-    chunks: list[Chunk] = []
-    for path in sorted(kb_dir.glob("*.md")):
-        chunks.extend(chunk_markdown(path.name, path.read_text(encoding="utf-8")))
+    for table, table_rule in rules.tables.items():
+        heading = f"Table {table}"
+        first = f"{heading} — {table_rule.description}".rstrip(" —") if table_rule.description else heading
+        lines = [first, "Columns:"]
+        lines += [_render_column(name, rule) for name, rule in table_rule.columns.items()]
+        chunks.append(Chunk(source=source, heading=heading, content="\n".join(lines)))
     return chunks
 
 
@@ -92,11 +89,14 @@ async def embed_chunks(embedder: OpenAICompatibleEmbedder, chunks: list[Chunk]) 
     return vectors
 
 
-async def build_index(engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, kb_dir: Path = KB_DIR) -> IndexReport:
+async def build_index(engine: AsyncEngine, embedder: OpenAICompatibleEmbedder, *,
+                      chunks: list[Chunk] | None = None, rules_path: Path | None = None) -> IndexReport:
     started = time.perf_counter()
-    chunks = collect_chunks(kb_dir)
+    if chunks is None:
+        rules = SchemaRules.from_file(rules_path or DEFAULT_RULES_PATH)
+        chunks = collect_schema_chunks(rules)
     if not chunks:
-        raise ValueError(f"No markdown found in {kb_dir.name}/.")
+        raise ValueError("No schema chunks to index.")
     vectors = await embed_chunks(embedder, chunks)  # before touching the database: a failure changes nothing
     dimensions = len(vectors[0])
     if any(len(v) != dimensions for v in vectors):
