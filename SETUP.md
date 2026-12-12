@@ -101,7 +101,9 @@ Question limits are counted per visitor IP address, plus one daily cap for every
 `RATE_LIMIT_PER_IP_PER_MINUTE`, `RATE_LIMIT_PER_IP_PER_DAY` and `RATE_LIMIT_GLOBAL_PER_DAY` in Vercel to change
 them from the dashboard (redeploy to apply); they win over `rate_limits` in the runtime config, and 0 means no
 limit. Days reset at midnight UTC. Only sending a question counts; loading the page and polling for the answer
-don't.
+don't. A question that gets refused doesn't count either, so retrying while blocked never makes it worse.
+Devices on the same Wi-Fi or mobile network usually share one public IP, so they share one limit. Preview and
+production keep separate counts (keys carry `VERCEL_ENV`; set `RATE_LIMIT_NAMESPACE` to choose your own).
 
 The start page reads the `landing` block of the same config: `headings`, `pinned_questions` (always shown
 first), `questions` (a random `show_questions` of them fill the rest) and `loader_lines`. Edit the file, or
