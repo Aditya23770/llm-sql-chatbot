@@ -71,7 +71,7 @@ async def test_store_prompt_in_redis_is_ignored_by_a_healthcare_deployment():
     healthcare_file = FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json")
     repo = RedisConfigRepository(FakeRedis({REDIS_CONFIG_KEY: json.dumps(store)}), healthcare_file,
                                  key=runtime_config_key("healthcare"))
-    assert (await repo.get_runtime_config()).prompt.version.endswith(".hc4")
+    assert ".hc" in (await repo.get_runtime_config()).prompt.version  # the healthcare file, not the store prompt
 
 
 @pytest.mark.parametrize("shot", [
@@ -155,3 +155,50 @@ async def test_llm_health_is_false_when_the_key_is_rejected():
                                         transport=transport)
         assert await client.health() is expected
         await client.aclose()
+
+
+def test_landing_block_is_parsed_and_cleaned():
+    from pathlib import Path
+
+    from app.core.config import PROJECT_ROOT
+    from app.infrastructure.config.repositories import parse_runtime_config
+
+    data = json.loads((Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json").read_text())
+    data["landing"] = {"headings": ["Hi", "  "], "questions": ["a", "b"], "show_questions": 99, "loader_lines": ["x"]}
+    landing = parse_runtime_config(data).landing
+    assert landing.headings == ("Hi",) and landing.questions == ("a", "b") and landing.show_questions == 12
+    del data["landing"]
+    assert parse_runtime_config(data).landing.headings == ()  # a config stored before landing existed still loads
+
+
+async def test_persona_is_loaded_into_every_model_call():
+    """The guardrail step and the analyst share one persona, so a question blocked early still gets a reply
+    in the same voice that says what the assistant can help with."""
+    from pathlib import Path
+
+    from app.core.config import PROJECT_ROOT
+    from app.domain.entities import DatabaseSchema
+    from app.infrastructure.config.repositories import FileConfigRepository
+    from app.services.agent_prompts import agent_system_prompt, normalizer_prompt
+    from app.services.prompting.prompt_builder import PromptBuilder, render_persona
+
+    config = await FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json") \
+        .get_runtime_config()
+    persona = config.prompt.persona
+    block = render_persona(persona)
+    assert persona.name and block.startswith("## Who you are") and persona.name in block
+    assert "You can't help with:" in block and "$" not in block
+    schema = DatabaseSchema(tables=())
+    builder = PromptBuilder()
+    for prompt in (normalizer_prompt(config.prompt), agent_system_prompt(config.prompt, schema),
+                   builder.build_system_prompt(config.prompt, schema),
+                   builder.build_gate_prompt(config.gate, schema, persona)):
+        assert prompt.startswith(block)
+    assert "in your own voice" in normalizer_prompt(config.prompt)
+
+
+def test_no_persona_renders_nothing():
+    from app.domain.entities import PersonaConfig
+    from app.services.prompting.prompt_builder import render_persona
+
+    assert render_persona(PersonaConfig()) == ""

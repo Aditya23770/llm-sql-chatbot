@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Data-Whisperer: ask a hospital's records in plain English</title>
+<title>Vaidya: ask a hospital's records in plain English</title>
 <meta name="description" content="Ask questions about a mock hospital's data in plain English. An open-weight model writes the SQL, checks it, runs it and explains the result.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,8 +21,10 @@
       --pen: #8fa3ff; --pen-tint: #1e2a48; --on-pen: #0e131c; --alert: #f0a07a; --alert-tint: #3a2219; }
   }
   * { box-sizing: border-box; }
+  /* "hidden" must win over display rules such as .pulse's flex, or every old answer keeps its loader */
+  [hidden] { display: none !important; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--sans); }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--sans); overflow-x: hidden; }
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; border-radius: 6px; }
 
@@ -34,24 +36,9 @@
     font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .ghost:hover { color: var(--ink); border-color: var(--muted); }
 
-  /* Welcome: what this is, how it answers, what data it holds */
-  .welcome h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 8px 0 12px; max-width: 18ch; }
-  .welcome p { margin: 0 0 18px; max-width: 60ch; color: var(--muted); }
-  .steps { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
-  .steps li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
-  .steps b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-    background: var(--pen-tint); color: var(--pen); font-size: 14px; }
-  .steps span { padding-top: 1px; }
-  details.map { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-lg); margin-bottom: 22px; }
-  details.map summary { cursor: pointer; padding: 14px 16px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; }
-  details.map summary::-webkit-details-marker { display: none; }
-  details.map summary::after { content: "+"; color: var(--muted); font-weight: 400; }
-  details.map[open] summary::after { content: "\2212"; }
-  .groups { padding: 0 16px 14px; display: grid; gap: 14px; }
-  .group h3 { font-size: 15px; margin: 0 0 6px; color: var(--muted); font-weight: 700; }
-  .group dl { margin: 0; display: grid; gap: 6px; }
-  .group dt { font-family: var(--mono); font-size: 13.5px; color: var(--pen); }
-  .group dd { margin: 0 0 4px; font-size: 15px; }
+  .welcome { transition: opacity 0.2s; }
+  .welcome.loading { opacity: 0; }
+  .welcome h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 8px 0 18px; max-width: 18ch; }
   .try { font-weight: 700; margin: 0 0 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { background: var(--sheet); border: 1px solid var(--rule); border-radius: 999px; padding: 8px 14px;
@@ -59,9 +46,10 @@
   .chip:hover { border-color: var(--pen); color: var(--pen); }
 
   /* Conversation */
-  .thread { display: grid; gap: 26px; margin-top: 8px; }
+  .thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 8px; }
+  .thread > * { min-width: 0; }  /* stops a wide table from stretching the page past the phone's width */
   .q { justify-self: end; max-width: 85%; background: var(--pen); color: var(--on-pen); padding: 10px 14px;
-    border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg); scroll-margin-top: 16px; }
+    border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg); scroll-margin-top: 16px; overflow-wrap: anywhere; }
   .a { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 16px; }
   .pulse { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; }
   .pulse svg { flex: none; width: 64px; height: 22px; }
@@ -69,7 +57,7 @@
     stroke-dasharray: 120; stroke-dashoffset: 120; animation: trace 1.4s linear infinite; }
   @keyframes trace { to { stroke-dashoffset: -120; } }
   @media (prefers-reduced-motion: reduce) { .pulse path { animation: none; stroke-dashoffset: 0; } }
-  .answer { max-width: 65ch; }
+  .answer { max-width: 65ch; overflow-wrap: anywhere; }
   .answer p { margin: 0 0 10px; }
   .answer ul, .answer ol { margin: 0 0 10px; padding-left: 22px; }
   .answer code { font-family: var(--mono); font-size: 0.88em; background: var(--pen-tint); padding: 1px 5px; border-radius: 4px; }
@@ -103,28 +91,28 @@
   .composer button:disabled { opacity: 0.55; cursor: progress; }
   .composer form:focus-within { outline: 3px solid var(--pen); outline-offset: 2px; }
   .fineprint { max-width: 760px; margin: 8px auto 0; font-size: 12.5px; color: var(--muted); text-align: center; }
-  @media (max-width: 520px) { .welcome h2 { font-size: 26px; } .q { max-width: 92%; } }
+  @media (max-width: 520px) {
+    body { font-size: 16px; }
+    .page { padding: 18px 14px 140px; }
+    .welcome h2 { font-size: 26px; }
+    .q { max-width: 92%; }
+    .a { padding: 14px; }
+    .composer { padding: 14px 12px calc(10px + env(safe-area-inset-bottom)); }
+    .composer input { font-size: 16px; }
+    .composer button { padding: 10px 16px; }
+    .fineprint { font-size: 12px; }
+  }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1 class="brand">Data-Whisperer<small>A hospital's records, answered in plain English</small></h1>
+    <h1 class="brand"><span id="brand-name">Vaidya</span><small>A hospital's records, answered in plain English</small></h1>
     <button class="ghost" id="reset" type="button" hidden>New conversation</button>
   </header>
 
-  <section class="welcome" id="welcome">
-    <h2>Ask about patients, doctors, visits and bills.</h2>
-    <p>This is a mock hospital with 1,200 patients, their doctors, and a few years of visits, prescriptions, lab results and payments. Nothing here is real, so ask anything.</p>
-    <ol class="steps" aria-label="How each answer is made">
-      <li><b>1</b><span>Your question is checked and turned into a precise request. Follow-ups remember your last three questions.</span></li>
-      <li><b>2</b><span>An open-weight model writes SQL, a rule checker validates it, and it runs read-only. It can try up to five queries.</span></li>
-      <li><b>3</b><span>You get a short written answer, the rows behind it, the SQL it used and three questions to ask next.</span></li>
-    </ol>
-    <details class="map" id="map">
-      <summary>What data is in here</summary>
-      <div class="groups" id="groups"><p>Loading the tables…</p></div>
-    </details>
+  <section class="welcome loading" id="welcome">
+    <h2 id="heading">Ask about patients, doctors, visits and bills.</h2>
     <p class="try">Try one of these</p>
     <div class="chips" id="examples"></div>
   </section>
@@ -152,12 +140,6 @@ const EXAMPLES = [
   "Which patients are admitted right now?",
   "How many patients did each department see last month?",
 ];
-const GROUPS = [
-  ["People", ["patients", "doctors", "departments", "doctor_schedules"]],
-  ["Care", ["appointments", "appointment_diagnoses", "diagnosis_codes", "prescriptions", "medications", "lab_orders", "lab_tests", "vitals_log", "admissions", "wards"]],
-  ["Money", ["invoices", "payments", "insurance_claims", "insurance_providers", "patient_insurance"]],
-];
-
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
   Object.entries(attrs).forEach(([k, v]) => (k === "class" ? (e.className = v) : e.setAttribute(k, v)));
@@ -180,24 +162,27 @@ function chips(container, questions) {
     container.appendChild(chip);
   });
 }
-chips($("examples"), EXAMPLES);
-
-fetch("/api/datamap").then((r) => (r.ok ? r.json() : null)).then((data) => {
-  if (!data) { $("groups").replaceChildren(el("p", {}, "The table list isn't available right now.")); return; }
-  const byName = Object.fromEntries(data.tables.map((t) => [t.name, t]));
-  const groups = GROUPS.map(([label, names]) => [label, names.filter((n) => byName[n])]);
-  const seen = new Set(groups.flatMap(([, names]) => names));
-  const rest = data.tables.map((t) => t.name).filter((n) => !seen.has(n));
-  if (rest.length) groups.push(["Other", rest]);
-  $("groups").replaceChildren(...groups.filter(([, n]) => n.length).map(([label, names]) => {
-    const g = el("div", { class: "group" });
-    g.appendChild(el("h3", {}, label));
-    const dl = el("dl");
-    names.forEach((n) => { dl.appendChild(el("dt", {}, n)); dl.appendChild(el("dd", {}, byName[n].description)); });
-    g.appendChild(dl);
-    return g;
-  }));
-}).catch(() => {});
+// The start page comes from the runtime config (Redis or the file): a random heading and question mix on
+// every visit. The built-in list is only a fallback if the server can't be reached.
+let loaderLines = ["Reading your question"];
+let turnCount = 0;
+async function loadLanding() {
+  const welcome = $("welcome");
+  welcome.classList.add("loading");
+  try {
+    const res = await fetch("/api/landing", { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const page = await res.json();
+    if (page.heading) $("heading").textContent = page.heading;
+    if (page.name) { $("brand-name").textContent = page.name; document.title = page.name; }
+    chips($("examples"), page.questions && page.questions.length ? page.questions : EXAMPLES);
+    if (page.loader_lines && page.loader_lines.length) loaderLines = page.loader_lines;
+  } catch (_) {
+    chips($("examples"), EXAMPLES);
+  }
+  welcome.classList.remove("loading");
+}
+loadLanding();
 
 // Small, safe markdown: paragraphs, bullet and numbered lists, bold and inline code. Text is escaped first.
 function inline(text) {
@@ -257,9 +242,10 @@ function metaLine(usage) {
 
 function addTurn(question) {
   $("welcome").hidden = true; $("reset").hidden = false;
+  $("thread").querySelectorAll(".next").forEach((n) => n.remove());
   const q = el("div", { class: "q" }, question);
   const a = el("div", { class: "a" });
-  const status = el("div", { class: "pulse" }); status.innerHTML = PULSE; status.appendChild(el("span", {}, "Reading your question"));
+  const status = el("div", { class: "pulse" }); status.innerHTML = PULSE; status.appendChild(el("span", {}, loaderLines[turnCount++ % loaderLines.length]));
   const body = el("div", { class: "answer" });
   a.append(status, body);
   $("thread").append(q, a);
@@ -275,12 +261,12 @@ function addTurn(question) {
         if (line) status.lastChild.textContent = line;
         return;
       }
-      status.hidden = true;   // the banner stops at the first answer token
+      status.remove();   // the loader goes at the first answer token
       if (state.status === "done" && state.result) { this.finish(state.result); return; }
       if (state.analysis_so_far) body.innerHTML = markdown(state.analysis_so_far);
     },
     finish(r) {
-      rendered = true; status.hidden = true;
+      rendered = true; status.remove();
       body.innerHTML = markdown(r.reply || r.analysis || "I couldn't put an answer together for that.");
       if (r.notice) a.appendChild(el("div", { class: "note" }, r.notice));
       if (r.columns && r.columns.length) a.appendChild(table(r.columns, r.rows || [], r.row_count || 0, r.truncated));
@@ -303,7 +289,7 @@ function addTurn(question) {
       if (meta) a.appendChild(el("div", { class: "meta" }, meta));
     },
     error(message) {
-      rendered = true; status.hidden = true;
+      rendered = true; status.remove();
       body.replaceChildren(el("p", { class: "error" }, message));
     },
   };
@@ -358,6 +344,7 @@ $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(); });
 $("reset").addEventListener("click", () => {
   sessionId(true);
   $("thread").replaceChildren(); $("welcome").hidden = false; $("reset").hidden = true;
+  loadLanding();
   window.scrollTo({ top: 0 });
 });
 </script>

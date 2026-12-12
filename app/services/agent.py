@@ -8,6 +8,7 @@ streamed. Progress lines and the streamed answer are written to a JobSink for th
 
 import json
 import logging
+import random
 import re
 import time
 from typing import Any
@@ -120,7 +121,7 @@ class AgentService:
         config = await self._config.get_runtime_config()
         memory = await self._memory.recent(session_id, self._window)
 
-        await sink.progress(_GENERIC_STEPS[0])
+        await sink.progress(_opening_line(config.landing.loader_lines))
         normalized = await self._normalize(question, config, memory, usage)
         if normalized.decision != "allow":
             answer = AgentAnswer(reply=normalized.message or "I can only answer questions about this data.",
@@ -308,6 +309,11 @@ def _parse_normalized(question: str, text: str) -> NormalizedQuery:
 def _tag(text: str, name: str) -> str:
     match = re.search(rf"<{name}>(.*?)(?:</{name}>|$)", text, re.DOTALL | re.IGNORECASE)
     return match.group(1).strip() if match else ""
+
+
+def _opening_line(lines: tuple[str, ...]) -> str:
+    """A random first loader line from the config, so the wait reads differently each time."""
+    return random.choice(lines) if lines else _GENERIC_STEPS[0]
 
 
 def _safe_status(raw: str, step: int) -> str:

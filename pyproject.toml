@@ -1,7 +1,7 @@
 [project]
 name = "llm-sql-chatbot"
 version = "2.0.0"
-description = "Data-Whisperer: ask a Postgres database questions in plain English, answered by a self-hostable open-weight model."
+description = "Vaidya: ask a Postgres database questions in plain English, answered by a self-hostable open-weight model."
 requires-python = ">=3.11"
 # Runtime dependencies (Vercel installs these). requirements.txt mirrors them for plain pip.
 dependencies = [

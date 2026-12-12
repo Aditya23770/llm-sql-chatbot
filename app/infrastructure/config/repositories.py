@@ -12,7 +12,9 @@ from app.domain.entities import (
     GateConfig,
     GateExample,
     GenerationOptions,
+    LandingConfig,
     ModelConfig,
+    PersonaConfig,
     PromptConfig,
     RateLimitConfig,
     RuntimeConfig,
@@ -44,6 +46,7 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
             few_shots=tuple(_few_shot(shot) for shot in prompt.get("few_shots", ())),
             reasoning_mode=prompt.get("reasoning_mode", "cot"),
             advisor=tuple(prompt.get("advisor", ())),
+            persona=_persona(prompt.get("persona") or {}),
         ),
         generation=GenerationOptions(**data.get("generation", {})),
         rate_limits=RateLimitConfig(**data.get("rate_limits", {})),
@@ -52,6 +55,33 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
         gate=_gate(data.get("gate") or {}),
+        landing=_landing(data.get("landing") or {}),
+    )
+
+
+def _persona(persona: dict[str, Any]) -> PersonaConfig:
+    def texts(key: str) -> tuple[str, ...]:
+        return tuple(str(t).strip() for t in persona.get(key, ()) if str(t).strip())
+
+    return PersonaConfig(
+        name=str(persona.get("name", "")).strip(),
+        tagline=str(persona.get("tagline", "")).strip(),
+        personality=texts("personality"),
+        helps_with=texts("helps_with"),
+        cannot_help_with=texts("cannot_help_with"),
+    )
+
+
+def _landing(landing: dict[str, Any]) -> LandingConfig:
+    def texts(key: str) -> tuple[str, ...]:
+        return tuple(str(t).strip() for t in landing.get(key, ()) if str(t).strip())
+
+    return LandingConfig(
+        headings=texts("headings"),
+        pinned_questions=texts("pinned_questions"),
+        questions=texts("questions"),
+        show_questions=max(1, min(int(landing.get("show_questions", 6)), 12)),
+        loader_lines=texts("loader_lines"),
     )
 
 

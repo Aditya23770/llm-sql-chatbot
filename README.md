@@ -1,4 +1,6 @@
-# Data-Whisperer: ask your database in plain English
+# Vaidya: ask your database in plain English
+
+*Vaidya* is Sanskrit for physician.
 
 Type a question, get the answer back in seconds: a short written analysis, the rows behind it, the SQL that
 produced them, and three good next questions. An open-weight model (GLM on Together AI) writes the SQL; a
@@ -103,8 +105,23 @@ Redis, LLM, embeddings) and `api/` (routes), wired together in `app/container.py
 ## The demo data
 
 A generated hospital: **19 tables**, 1,200 patients, 100 doctors and about 53,000 rows of appointments,
-admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. The page shows
-a map of the tables, so you know what you can ask.
+admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. Ask
+"What kind of questions can I ask you?" and it tells you what it holds.
+
+## A start page that changes
+
+The heading, the example questions and the loader lines live in the `landing` block of the runtime config,
+so Redis can change them without a redeploy. Every visit gets a random heading, the pinned question plus a
+random mix of the rest, and a different loader line, so the page never feels static.
+
+Later, an LLM will write these from the data itself, so the start page keeps up with what the hospital
+records show.
+
+## One persona, every step
+
+Vaidya's name, voice and limits live in one `persona` block of the runtime config. The same block is loaded
+into the guardrail step and the analyst, so a question turned away at the first step still gets a friendly
+reply that says what Vaidya can answer.
 
 ## Measured, not guessed
 

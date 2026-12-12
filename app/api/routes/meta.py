@@ -1,7 +1,8 @@
+import random
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from app.api.dependencies import get_app_settings, get_container
 from app.api.schemas import HealthResponse
@@ -30,6 +31,30 @@ async def examples(container: Container = Depends(get_container)) -> dict:
     config = await container.config_repository.get_runtime_config()
     questions = [s.question for s in config.prompt.few_shots if s.sql and " AS error" not in s.sql]
     return {"examples": questions[:6]}
+
+
+_DEFAULT_HEADING = "Ask a question about the data."
+
+
+@router.get("/landing")
+async def landing(response: Response, container: Container = Depends(get_container)) -> dict:
+    """A fresh start page on every visit: a random heading, the pinned questions plus a random sample of the
+    rest, and the loader lines in random order. All text comes from the runtime config (Redis or the file)."""
+    response.headers["Cache-Control"] = "no-store"
+    config = await container.config_repository.get_runtime_config()
+    page = config.landing
+    pool = list(page.questions) or [s.question for s in config.prompt.few_shots if s.sql and " AS error" not in s.sql]
+    pinned = [q for q in page.pinned_questions if q][: page.show_questions]
+    rest = [q for q in pool if q not in pinned]
+    picked = pinned + random.sample(rest, min(len(rest), page.show_questions - len(pinned)))
+    lines = list(page.loader_lines)
+    random.shuffle(lines)
+    return {
+        "name": config.prompt.persona.name,
+        "heading": random.choice(page.headings) if page.headings else _DEFAULT_HEADING,
+        "questions": picked,
+        "loader_lines": lines,
+    }
 
 
 @router.get("/schema")

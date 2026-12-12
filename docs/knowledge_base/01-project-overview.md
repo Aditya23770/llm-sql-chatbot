@@ -1,6 +1,6 @@
-# Data-Whisperer: project overview
+# Vaidya: project overview
 
-Data-Whisperer is a chatbot that answers questions about a PostgreSQL database in plain English. You type a
+Vaidya is a chatbot that answers questions about a PostgreSQL database in plain English. You type a
 question such as "Which doctor had the most completed appointments last month?" and it returns the answer as
 a table, together with the SQL query that produced it. It was built by Aditya Raj Pandey as an end-to-end
 example of a safe, low-cost text-to-SQL system on an open-weight model.

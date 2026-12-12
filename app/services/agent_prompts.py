@@ -12,7 +12,7 @@ from string import Template
 from app.core.config import PROJECT_ROOT
 from app.domain.contracts import MemoryTurn
 from app.domain.entities import DatabaseSchema, KnowledgeChunk, PromptConfig
-from app.services.prompting.prompt_builder import PromptBuilder
+from app.services.prompting.prompt_builder import PromptBuilder, render_persona
 
 PROMPTS_DIR = PROJECT_ROOT / "prompts"
 _builder = PromptBuilder()
@@ -27,6 +27,7 @@ def normalizer_prompt(config: PromptConfig, memory: Sequence[MemoryTurn] = ()) -
     """The fixed system prompt. It never varies per question, so the provider can cache it; the
     conversation history goes in the user turn (normalizer_user_message)."""
     return _template("normalizer_system.txt").safe_substitute(
+        persona=render_persona(config.persona),
         role=_section("What the data covers", config.role),
     ).strip() + "\n"
 
@@ -40,6 +41,7 @@ def agent_system_prompt(config: PromptConfig, schema: DatabaseSchema) -> str:
     """Role, schema, rules and grammar: the same for every question on a dataset, so the provider's prefix
     cache can reuse it. Per-question context (retrieved knowledge) goes in the user turn."""
     return _template("agent_system.txt").safe_substitute(
+        persona=render_persona(config.persona),
         role=config.role,
         schema=_builder.render_schema(schema),
         rules=_numbered(config.rules),

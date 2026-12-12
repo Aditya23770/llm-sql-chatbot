@@ -114,6 +114,18 @@ class FewShotExample:
 
 
 @dataclass(frozen=True)
+class PersonaConfig:
+    """Who the assistant is. Rendered once (prompts/persona.txt) and loaded into every model call, so the
+    guardrail step and the analyst speak with the same name, voice and limits."""
+
+    name: str = ""
+    tagline: str = ""                    # finishes the sentence "You are <name>, ..."
+    personality: tuple[str, ...] = ()
+    helps_with: tuple[str, ...] = ()
+    cannot_help_with: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class PromptConfig:
     """Everything that shapes the prompt. Loaded from Redis (or the bundled JSON file) at runtime."""
 
@@ -126,6 +138,7 @@ class PromptConfig:
     few_shots: tuple[FewShotExample, ...]
     reasoning_mode: str = "cot"  # "cot" (think, then answer in <sql>) or "direct" (SQL only)
     advisor: tuple[str, ...] = ()  # how to converse: clarify, recommend questions, suggest follow-ups
+    persona: PersonaConfig = field(default_factory=PersonaConfig)
 
 
 @dataclass(frozen=True)
@@ -147,6 +160,17 @@ class GateConfig:
 
 
 @dataclass(frozen=True)
+class LandingConfig:
+    """What the start page shows. A random mix is picked on every visit, so it never feels static."""
+
+    headings: tuple[str, ...] = ()
+    pinned_questions: tuple[str, ...] = ()  # always shown, first
+    questions: tuple[str, ...] = ()         # a random sample of these fills the rest
+    show_questions: int = 6
+    loader_lines: tuple[str, ...] = ()      # the first line under a new question, picked at random
+
+
+@dataclass(frozen=True)
 class RateLimitConfig:
     per_ip_per_minute: int = 10
     per_ip_per_day: int = 50
@@ -162,3 +186,4 @@ class RuntimeConfig:
     max_result_rows: int = 200
     max_question_length: int = 500
     gate: GateConfig = field(default_factory=GateConfig)
+    landing: LandingConfig = field(default_factory=LandingConfig)

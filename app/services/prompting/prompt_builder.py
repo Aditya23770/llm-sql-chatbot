@@ -3,8 +3,19 @@ and the live database schema. No prompt text lives in code: it all comes from th
 
 import json
 from collections.abc import Sequence
+from functools import lru_cache
+from string import Template
 
-from app.domain.entities import DatabaseSchema, FewShotExample, GateConfig, KnowledgeChunk, PromptConfig, Table
+from app.core.config import PROJECT_ROOT
+from app.domain.entities import (
+    DatabaseSchema,
+    FewShotExample,
+    GateConfig,
+    KnowledgeChunk,
+    PersonaConfig,
+    PromptConfig,
+    Table,
+)
 
 _DIRECT_FORMAT = (
     'Return one JSON object and nothing else: {"sql": "<one SELECT ending with a semicolon>", '
@@ -36,11 +47,32 @@ _GATE_CONTRACT = """Return one JSON object and nothing else, with these keys:
 GATE_INPUT_TAG = "user_question"
 
 
+@lru_cache(maxsize=1)
+def _persona_template() -> Template:
+    return Template((PROJECT_ROOT / "prompts" / "persona.txt").read_text(encoding="utf-8"))
+
+
+def render_persona(persona: PersonaConfig) -> str:
+    """The persona skill: one block every model call loads, so each step answers with the same name, voice and
+    limits. Empty when the config has no persona."""
+    if not persona.name:
+        return ""
+    lines = lambda items: "\n".join(f"- {item}" for item in items) or "- (not specified)"  # noqa: E731
+    return _persona_template().safe_substitute(
+        name=persona.name,
+        tagline=persona.tagline or "an assistant for this data.",
+        personality=lines(persona.personality),
+        helps=lines(persona.helps_with),
+        cannot=lines(persona.cannot_help_with),
+    ).strip()
+
+
 class PromptBuilder:
     def build_system_prompt(self, config: PromptConfig, schema: DatabaseSchema,
                             knowledge: Sequence[KnowledgeChunk] = ()) -> str:
         cot = config.reasoning_mode == "cot"
         sections = [
+            render_persona(config.persona),
             config.role,
             self._section("Database schema", self.render_schema(schema)),
         ]
@@ -64,9 +96,11 @@ class PromptBuilder:
         ]
         return "\n\n".join(s for s in sections if s)
 
-    def build_gate_prompt(self, gate: GateConfig, schema: DatabaseSchema) -> str:
+    def build_gate_prompt(self, gate: GateConfig, schema: DatabaseSchema,
+                          persona: PersonaConfig | None = None) -> str:
         """System prompt for call 1: normalize, check safety, decide scope. Sees a short table summary only."""
         sections = [
+            render_persona(persona or PersonaConfig()),
             gate.role,
             self._section("What this assistant covers", gate.domain),
             self._section("Tables in the database", self.summarize_schema(schema)),

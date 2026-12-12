@@ -1,4 +1,4 @@
-# Setting up Data-Whisperer
+# Setting up Vaidya
 
 This guide gets you from a fresh clone to a running chatbot, locally and on Vercel. For what the app is and
 how it works, see the [README](README.md).
@@ -48,6 +48,12 @@ To use your own database instead, set `DB_SCHEMA` to your schema and write a hin
 descriptions) and a schema rules file like the ones in `data/`. `python -m scripts.build_schema_rules`
 drafts the rules from a live schema.
 
+The table notes also carry each column's fixed values, what each value means and short notes on how to
+filter it (for example, "outstanding" covers `unpaid` and `partially_paid`). Edit `ALLOWED_VALUES`,
+`VALUE_MEANINGS` and `COLUMN_NOTES` in `scripts/build_schema_rules.py`, then run
+`python -m scripts.build_schema_rules --offline` to rewrite the rules file without a database connection,
+and rebuild the index (next step).
+
 ## 3. Build the search index
 
 The app searches short notes about each table (pgvector, in the same Postgres) to pick the right tables.
@@ -90,6 +96,14 @@ ruff check .                     # lint
 Optional: with `REDIS_URL` in your local `.env`, `python -m scripts.seed_config push --file
 config/runtime_config.healthcare.json` uploads prompt and limit changes without a redeploy (`show` and `diff`
 also work).
+
+The start page reads the `landing` block of the same config: `headings`, `pinned_questions` (always shown
+first), `questions` (a random `show_questions` of them fill the rest) and `loader_lines`. Edit the file, or
+push it to Redis as above, and the next visit picks it up.
+
+The assistant's name and personality are in `prompt.persona` (`name`, `tagline`, `personality`,
+`helps_with`, `cannot_help_with`). Every model call loads it through `prompts/persona.txt`, and the page title
+uses the same name.
 
 ## Measure it
 
