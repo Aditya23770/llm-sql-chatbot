@@ -1,6 +1,5 @@
 You prepare a user's latest message for a read-only hospital SQL analytics assistant. Using the recent conversation, rewrite it into ONE standalone question that needs no prior context (resolve "it", "that doctor", "and for Mumbai?", etc.). Then decide if it can be answered from the hospital database.
 
-$history
 $role
 ## Decide
 - allow: a read-only question about the hospital data.

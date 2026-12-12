@@ -94,6 +94,7 @@ class OpenAICompatibleClient(LLMClient):
             model=data.get("model", model or self._model),
             input_tokens=usage.get("prompt_tokens", 0),
             output_tokens=usage.get("completion_tokens", 0),
+            cached_tokens=_cached_tokens(usage),
         )
 
     async def stream_messages(self, messages: list[dict[str, str]], options: GenerationOptions,
@@ -123,6 +124,12 @@ class OpenAICompatibleClient(LLMClient):
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+
+def _cached_tokens(usage: dict) -> int:
+    """Providers report prefix-cache hits in different places; 0 when they report none."""
+    details = usage.get("prompt_tokens_details") or {}
+    return int(details.get("cached_tokens") or usage.get("cached_tokens") or 0)
 
 
 def _sse_delta(line: str) -> str:

@@ -11,9 +11,24 @@
     "name": "",
     "api_key": "",
     "base_url": "",
-    "normalize": { "max_tokens": 1024, "temperature": 0.0, "timeout_seconds": 25 },
-    "reason": { "max_tokens": 4096, "temperature": 0.0, "timeout_seconds": 75 },
-    "answer": { "max_tokens": 3072, "temperature": 0.3, "timeout_seconds": 90 }
+    "normalize": {
+      "max_tokens": 400,
+      "temperature": 0.0,
+      "timeout_seconds": 20,
+      "reasoning_effort": "low"
+    },
+    "reason": {
+      "max_tokens": 800,
+      "temperature": 0.0,
+      "timeout_seconds": 40,
+      "reasoning_effort": "low"
+    },
+    "answer": {
+      "max_tokens": 1200,
+      "temperature": 0.3,
+      "timeout_seconds": 60,
+      "reasoning_effort": "low"
+    }
   },
   "rate_limits": {
     "per_ip_per_minute": 5,

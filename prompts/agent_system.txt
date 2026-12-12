@@ -5,7 +5,6 @@ You are an autonomous SQL analyst. You may run SEVERAL read-only queries to answ
 ## Database schema
 $schema
 
-$knowledge
 ## SQL rules
 $rules
 

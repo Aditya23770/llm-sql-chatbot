@@ -6,8 +6,10 @@ then executed, and the observation is fed back. After at most `max_tool_calls` s
 streamed. Progress lines and the streamed answer are written to a JobSink for the polling endpoint.
 """
 
+import json
 import logging
 import re
+import time
 from typing import Any
 
 from app.core.exceptions import SQLGenerationError, UnsafeSQLError
@@ -17,7 +19,7 @@ from app.domain.contracts import (
     NormalizedQuery,
     SqlQueryUsed,
 )
-from app.domain.entities import ModelConfig, RuntimeConfig
+from app.domain.entities import Completion, ModelConfig, RuntimeConfig
 from app.domain.ports import (
     ConfigRepository,
     ConversationMemory,
@@ -26,7 +28,13 @@ from app.domain.ports import (
     QueryExecutor,
     SchemaRepository,
 )
-from app.services.agent_prompts import ANSWER_INSTRUCTION, agent_system_prompt, normalizer_prompt
+from app.services.agent_prompts import (
+    ANSWER_INSTRUCTION,
+    agent_system_prompt,
+    agent_user_message,
+    normalizer_prompt,
+    normalizer_user_message,
+)
 from app.services.agent_protocol import extract_analysis, extract_suggestions, parse_action
 from app.services.guardrails.sql_guard import SQLGuard
 from app.services.sql_rule_engine import SqlRuleEngine
@@ -47,6 +55,12 @@ _GENERIC_STEPS = [
     "Putting your answer together",
 ]
 _MODEL_SAMPLE_ROWS = 5  # rows from a display query fed back to the model (the user sees up to the full cap)
+_STREAM_FLUSH_CHARS = 40
+_NO_DATA_NOTE = (
+    "No query returned data for this question. Do not state any figures. Say plainly what you could not find, "
+    "and ask one short question that would help, then give the suggestions block."
+)
+_EMPTY_ANSWER = "I couldn't put an answer together for that. Could you rephrase or narrow the question?"
 
 
 class JobSink:
@@ -96,45 +110,57 @@ class AgentService:
             return AgentAnswer(reply="Something went wrong while answering. Please try again.")
 
     async def _run(self, question: str, session_id: str, sink: JobSink) -> AgentAnswer:
+        started = time.perf_counter()
+        usage = _Usage()
         config = await self._config.get_runtime_config()
         memory = await self._memory.recent(session_id, self._window)
 
         await sink.progress(_GENERIC_STEPS[0])
-        normalized = await self._normalize(question, config, memory)
+        normalized = await self._normalize(question, config, memory, usage)
         if normalized.decision != "allow":
-            answer = AgentAnswer(reply=normalized.message or "I can only answer questions about this data.")
+            answer = AgentAnswer(reply=normalized.message or "I can only answer questions about this data.",
+                                 usage=usage.report(started))
             await self._remember(session_id, question, "", answer.reply or "")
             await self._finish(sink, question, answer)
             return answer
 
-        answer = await self._reason(normalized.normalized, config, sink)
+        answer = await self._reason(normalized.normalized, config, sink, usage)
+        answer = answer.model_copy(update={"usage": usage.report(started)})
         await self._remember(session_id, question, _display_sql(answer), answer.analysis)
         await self._finish(sink, question, answer)
         return answer
 
     # -- Stage 1 -----------------------------------------------------------------------------------
 
-    async def _normalize(self, question: str, config: RuntimeConfig, memory: list[MemoryTurn]) -> NormalizedQuery:
+    async def _normalize(self, question: str, config: RuntimeConfig, memory: list[MemoryTurn],
+                         usage: "_Usage") -> NormalizedQuery:
         model = config.model
-        system = normalizer_prompt(config.prompt, memory)
+        messages = [{"role": "system", "content": normalizer_prompt(config.prompt)},
+                    {"role": "user", "content": normalizer_user_message(question, memory)}]
+        started = time.perf_counter()
         try:
             completion = await self._llm.complete_messages(
-                [{"role": "system", "content": system}, {"role": "user", "content": question}],
-                model.normalize.generation(), timeout=model.normalize.timeout_seconds, model=model.name or None,
+                messages, model.normalize.generation(), timeout=model.normalize.timeout_seconds,
+                model=model.name or None,
             )
         except Exception:
+            usage.add("normalize", started)
             return NormalizedQuery(original=question, normalized=question, decision="allow")  # fail open
+        usage.add("normalize", started, completion)
         return _parse_normalized(question, completion.text)
 
     # -- Stage 2 -----------------------------------------------------------------------------------
 
-    async def _reason(self, normalized: str, config: RuntimeConfig, sink: JobSink) -> AgentAnswer:
+    async def _reason(self, normalized: str, config: RuntimeConfig, sink: JobSink, usage: "_Usage") -> AgentAnswer:
         model = config.model
         schema = await self._schema.get_schema()
+        started = time.perf_counter()
         knowledge = await self._kb.search(normalized, self._top_k) if self._kb else []
+        usage.add("retrieve", started)
+        usage.knowledge_chunks = len(knowledge)
         messages = [
-            {"role": "system", "content": agent_system_prompt(config.prompt, schema, knowledge)},
-            {"role": "user", "content": f"Question: {normalized}"},
+            {"role": "system", "content": agent_system_prompt(config.prompt, schema)},
+            {"role": "user", "content": agent_user_message(normalized, knowledge)},
         ]
 
         queries: list[SqlQueryUsed] = []
@@ -145,9 +171,10 @@ class AgentService:
         guard = SQLGuard(max_rows=self._row_cap)
 
         for step in range(self._max_calls):
-            completion = await self._llm.complete_messages(
-                messages, model.reason.generation(), timeout=model.reason.timeout_seconds, model=model.name or None,
-            )
+            completion = await self._gather_turn(messages, model, usage)
+            if completion is None:  # the model returned nothing twice: stop rather than pretend it finished
+                usage.stalled = True
+                break
             model_name = completion.model or model_name
             messages.append({"role": "assistant", "content": completion.text})
             action = parse_action(completion.text)
@@ -160,14 +187,17 @@ class AgentService:
                 continue
 
             # action.kind == "sql"
-            observation, cols, rows, trunc = await self._run_sql(action.sql, guard)
+            usage.tool_calls += 1
+            observation, cols, rows, trunc = await self._run_sql(action.sql, guard, usage)
             messages.append({"role": "user", "content": observation})
             if cols is not None:
                 queries.append(SqlQueryUsed(purpose=action.purpose, sql=action.sql.rstrip(";") + ";"))
                 if action.purpose == "display":
                     display_columns, display_rows, truncated = cols, rows, trunc
 
-        analysis, suggestions = await self._stream_answer(messages, model, sink)
+        if not queries:
+            messages.append({"role": "user", "content": _NO_DATA_NOTE})
+        analysis, suggestions = await self._stream_answer(messages, model, sink, usage)
         return AgentAnswer(
             analysis=analysis,
             queries=queries,
@@ -179,7 +209,20 @@ class AgentService:
             model=model_name,
         )
 
-    async def _run_sql(self, sql: str, guard: SQLGuard):
+    async def _gather_turn(self, messages: list[dict], model: ModelConfig, usage: "_Usage") -> Completion | None:
+        """One Phase A turn. An empty reply (a reasoning model that spent its budget thinking) is retried once;
+        a second empty reply returns None so the loop never mistakes silence for 'done'."""
+        for _ in range(2):
+            started = time.perf_counter()
+            completion = await self._llm.complete_messages(
+                messages, model.reason.generation(), timeout=model.reason.timeout_seconds, model=model.name or None,
+            )
+            usage.add("reason", started, completion)
+            if completion.text.strip():
+                return completion
+        return None
+
+    async def _run_sql(self, sql: str, guard: SQLGuard, usage: "_Usage | None" = None):
         """Returns (observation_for_model, columns|None, rows, truncated). columns is None when it did not run."""
         try:
             safe = guard.sanitize(sql)
@@ -189,10 +232,15 @@ class AgentService:
         if not check.ok:
             reasons = "; ".join(check.reasons)
             return f"That query was rejected by validation: {reasons}. Fix it and try again.", None, [], False
+        started = time.perf_counter()
         try:
             columns, rows = await self._executor.fetch(safe, self._row_cap)
         except Exception as exc:
+            if usage is not None:
+                usage.add("sql", started)
             return f"The query failed to run: {exc}. Try a different query.", None, [], False
+        if usage is not None:
+            usage.add("sql", started)
         truncated = len(rows) >= self._row_cap
         observation = _format_observation(columns, rows, truncated)
         return observation, columns, rows, truncated
@@ -200,19 +248,27 @@ class AgentService:
     def _fetch_observation(self, topic: str) -> str:
         return (f"(No extra detail available for '{topic}'. Use the schema already given.)")
 
-    async def _stream_answer(self, messages: list[dict], model: ModelConfig, sink: JobSink):
-        await sink.set_phase("streaming")
+    async def _stream_answer(self, messages: list[dict], model: ModelConfig, sink: JobSink, usage: "_Usage"):
         messages.append({"role": "user", "content": ANSWER_INSTRUCTION})
-        full, buffer = "", ""
+        full, buffer, first = "", "", True
+        started = time.perf_counter()
         async for piece in self._llm.stream_messages(
             messages, model.answer.generation(), timeout=model.answer.timeout_seconds, model=model.name or None,
         ):
+            if first and piece.strip():
+                # The progress banner stops at the first answer token, not before.
+                usage.first_token_ms = _ms(usage.started)
+                await sink.set_phase("streaming")
+                first = False
             full += piece
             buffer += piece
-            if len(buffer) >= 40:
+            if len(buffer) >= _STREAM_FLUSH_CHARS:
                 await sink.stream(extract_analysis(full))
                 buffer = ""
-        analysis = extract_analysis(full)
+        usage.add("answer", started)
+        analysis = extract_analysis(full) or _EMPTY_ANSWER
+        if first:
+            await sink.set_phase("streaming")
         await sink.stream(analysis)
         return analysis, extract_suggestions(full)
 
@@ -255,9 +311,7 @@ def _format_observation(columns: list[str], rows: list[dict], truncated: bool, s
     total = len(rows)
     shown = rows[:sample]
     note = f"{total} row(s)" + (" (capped)" if truncated else "")
-    import json as _json
-
-    body = _json.dumps(shown, default=str, ensure_ascii=False)
+    body = json.dumps(shown, default=str, ensure_ascii=False)
     more = "" if total <= sample else f" Showing the first {sample}; the user sees up to the full cap."
     return f"Result: {note}. Columns: {columns}. Sample rows: {body}.{more}"
 
@@ -267,3 +321,48 @@ def _display_sql(answer: AgentAnswer) -> str:
         if q.purpose == "display":
             return q.sql
     return answer.queries[0].sql if answer.queries else ""
+
+
+def _ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
+
+
+class _Usage:
+    """Per-question cost and latency, reported on every answer (and in the evals)."""
+
+    def __init__(self) -> None:
+        self.started = time.perf_counter()
+        self.stages: dict[str, int] = {}
+        self.calls = 0
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.cached_tokens = 0
+        self.tool_calls = 0
+        self.knowledge_chunks = 0
+        self.first_token_ms: int | None = None
+        self.stalled = False
+
+    def add(self, stage: str, started: float, completion: Completion | None = None) -> None:
+        self.stages[f"{stage}_ms"] = self.stages.get(f"{stage}_ms", 0) + _ms(started)
+        if completion is not None:
+            self.calls += 1
+            self.input_tokens += completion.input_tokens
+            self.output_tokens += completion.output_tokens
+            self.cached_tokens += completion.cached_tokens
+
+    def report(self, started: float) -> dict[str, Any]:
+        report: dict[str, Any] = {
+            **self.stages,
+            "total_ms": _ms(started),
+            "llm_calls": self.calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cached_tokens": self.cached_tokens,
+            "tool_calls": self.tool_calls,
+            "knowledge_chunks": self.knowledge_chunks,
+        }
+        if self.first_token_ms is not None:
+            report["first_token_ms"] = self.first_token_ms
+        if self.stalled:
+            report["stalled"] = True
+        return report

@@ -75,6 +75,7 @@ def _model_config(data: dict[str, Any]) -> ModelConfig:
             max_tokens=int(raw.get("max_tokens", default_tokens)),
             temperature=float(raw.get("temperature", 0.0)),
             timeout_seconds=(float(raw["timeout_seconds"]) if raw.get("timeout_seconds") is not None else None),
+            reasoning_effort=str(raw.get("reasoning_effort", "")),
         )
 
     return ModelConfig(

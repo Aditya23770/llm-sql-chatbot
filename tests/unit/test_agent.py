@@ -43,15 +43,18 @@ class ScriptedLLM(LLMClient):
         self.turns = list(turns)
         self.final = final
         self.message_log: list[list[dict]] = []
+        self.last_answer_messages: list[dict] = []
 
     async def complete(self, system_prompt, user_message, options):  # pragma: no cover - unused
         return Completion(text="", model="scripted")
 
     async def complete_messages(self, messages, options, timeout=None, model=None):
         self.message_log.append(messages)
-        return Completion(text=self.turns.pop(0), model="scripted-model")
+        return Completion(text=self.turns.pop(0), model="scripted-model", input_tokens=10, output_tokens=5,
+                          cached_tokens=4)
 
     async def stream_messages(self, messages, options, timeout=None, model=None) -> AsyncIterator[str]:
+        self.last_answer_messages = list(messages)
         for i in range(0, len(self.final), 8):
             yield self.final[i:i + 8]
 
@@ -182,3 +185,61 @@ async def test_memory_is_written_after_a_turn():
     recent = await memory.recent("s42", 3)
     assert len(recent) == 1 and recent[0].question == "show them"
     assert recent[0].analysis.startswith("Here is what the data shows")
+
+
+async def test_empty_reasoning_reply_is_retried_not_treated_as_done():
+    llm = ScriptedLLM(
+        turns=[
+            "<decision>allow</decision><normalized>completed appointments</normalized><message></message>",
+            "",  # a reasoning model that spent its budget thinking
+            '<sql purpose="display">SELECT appointment_id FROM appointments;</sql>',
+            "<ready/>",
+        ],
+        final=FINAL,
+    )
+    executor = FakeExecutor()
+    answer = await _service(llm, executor).run("show them", session_id="s1")
+    assert len(executor.executed) == 1
+    assert answer.usage["tool_calls"] == 1
+    assert "stalled" not in answer.usage
+
+
+async def test_two_empty_replies_stop_without_inventing_figures():
+    llm = ScriptedLLM(
+        turns=["<decision>allow</decision><normalized>busiest doctor</normalized><message></message>", "", ""],
+        final=FINAL,
+    )
+    executor = FakeExecutor()
+    answer = await _service(llm, executor).run("who is busiest", session_id="s1")
+    assert executor.executed == [] and answer.queries == []
+    assert answer.usage["stalled"] is True
+    # The answer stage is told no data came back, so it must not state numbers.
+    assert "Do not state any figures" in llm.last_answer_messages[-2]["content"]
+
+
+async def test_usage_reports_latency_and_tokens_per_stage():
+    llm = ScriptedLLM(
+        turns=[
+            "<decision>allow</decision><normalized>completed appointments</normalized><message></message>",
+            '<sql purpose="display">SELECT appointment_id FROM appointments;</sql>',
+            "<ready/>",
+        ],
+        final=FINAL,
+    )
+    answer = await _service(llm).run("show them", session_id="s1")
+    for key in ("normalize_ms", "reason_ms", "sql_ms", "answer_ms", "total_ms", "first_token_ms"):
+        assert key in answer.usage
+    assert answer.usage["llm_calls"] == 3
+    assert answer.usage["input_tokens"] == 30 and answer.usage["cached_tokens"] == 12
+
+
+async def test_system_prompts_are_identical_across_questions_for_prefix_caching():
+    def turns():
+        return ["<decision>allow</decision><normalized>q</normalized><message></message>", "<ready/>"]
+
+    first, second = ScriptedLLM(turns(), FINAL), ScriptedLLM(turns(), FINAL)
+    memory = InMemoryConversationMemory(ttl_seconds=100)
+    await _service(first, memory=memory).run("first question", session_id="s1")
+    await _service(second, memory=memory).run("a different follow-up", session_id="s1")
+    for a, b in zip(first.message_log, second.message_log, strict=True):
+        assert a[0] == b[0]  # system turn byte-identical; history and knowledge live in the user turn

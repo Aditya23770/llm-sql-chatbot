@@ -132,6 +132,7 @@ class AgentAnswer(BaseModel):
     notice: str | None = None
     reply: str | None = None  # set instead of analysis when no query was needed (greeting/clarify/reject)
     model: str = ""
+    usage: dict[str, Any] = Field(default_factory=dict)  # per-stage ms, tokens, cached tokens, tool calls
 
     @field_validator("suggestions")
     @classmethod

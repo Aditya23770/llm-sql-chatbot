@@ -23,24 +23,34 @@ def _template(name: str) -> Template:
     return Template((PROMPTS_DIR / name).read_text(encoding="utf-8"))
 
 
-def normalizer_prompt(config: PromptConfig, memory: Sequence[MemoryTurn]) -> str:
-    history = _history(memory)
+def normalizer_prompt(config: PromptConfig, memory: Sequence[MemoryTurn] = ()) -> str:
+    """The fixed system prompt. It never varies per question, so the provider can cache it; the
+    conversation history goes in the user turn (normalizer_user_message)."""
     return _template("normalizer_system.txt").safe_substitute(
-        history=_section("Recent conversation (for resolving references only)", history),
         role=_section("What the data covers", config.role),
     ).strip() + "\n"
 
 
-def agent_system_prompt(config: PromptConfig, schema: DatabaseSchema,
-                        knowledge: Sequence[KnowledgeChunk] = ()) -> str:
-    knowledge_text = "\n\n".join(f"[{k.heading}]\n{k.content}" for k in knowledge)
+def normalizer_user_message(question: str, memory: Sequence[MemoryTurn]) -> str:
+    history = _section("Recent conversation (for resolving references only)", _history(memory))
+    return f"{history}\n\n## Latest message\n{question}" if history else question
+
+
+def agent_system_prompt(config: PromptConfig, schema: DatabaseSchema) -> str:
+    """Role, schema, rules and grammar: the same for every question on a dataset, so the provider's prefix
+    cache can reuse it. Per-question context (retrieved knowledge) goes in the user turn."""
     return _template("agent_system.txt").safe_substitute(
         role=config.role,
         schema=_builder.render_schema(schema),
-        knowledge=_section("Relevant schema details (retrieved for this question)", knowledge_text),
         rules=_numbered(config.rules),
         advisor=_section("Voice", _numbered(config.advisor)),
     ).strip() + "\n"
+
+
+def agent_user_message(question: str, knowledge: Sequence[KnowledgeChunk] = ()) -> str:
+    knowledge_text = "\n\n".join(f"[{k.heading}]\n{k.content}" for k in knowledge)
+    section = _section("Relevant schema details (retrieved for this question)", knowledge_text)
+    return f"{section}\n\nQuestion: {question}" if section else f"Question: {question}"
 
 
 def answer_instruction() -> str:
