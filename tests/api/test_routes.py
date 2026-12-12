@@ -43,7 +43,7 @@ def test_rate_limit_returns_429():
 def test_health_and_index():
     with make_client() as client:
         assert client.get("/api/health").json()["status"] == "ok"
-        assert "Data-Whisperer" in client.get("/").text
+        assert "Vaidya" in client.get("/").text
 
 
 def test_conversational_reply_has_no_sql_or_rows():

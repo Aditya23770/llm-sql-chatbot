@@ -42,7 +42,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         yield
         await app.state.container.aclose()
 
-    app = FastAPI(title="Data-Whisperer: LLM SQL Chatbot", version="2.0.0", lifespan=lifespan)
+    app = FastAPI(title="Vaidya", version="2.0.0", lifespan=lifespan)
     app.state.settings = settings
     if settings.cors_origins:
         app.add_middleware(

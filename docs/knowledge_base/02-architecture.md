@@ -1,4 +1,4 @@
-# How Data-Whisperer works
+# How Vaidya works
 
 ## Request flow
 

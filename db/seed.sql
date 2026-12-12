@@ -1,4 +1,4 @@
--- Demo store for Data-Whisperer. Safe to re-run: drops and recreates the three tables.
+-- Demo store for Vaidya. Safe to re-run: drops and recreates the three tables.
 -- Load with:  psql "$DB_URL" -f db/seed.sql
 
 DROP TABLE IF EXISTS orders;

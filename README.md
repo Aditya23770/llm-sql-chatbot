@@ -1,4 +1,6 @@
-# Data-Whisperer: ask your database in plain English
+# Vaidya: ask your database in plain English
+
+*Vaidya* is Sanskrit for physician.
 
 Type a question, get the answer back in seconds: a short written analysis, the rows behind it, the SQL that
 produced them, and three good next questions. An open-weight model (GLM on Together AI) writes the SQL; a
@@ -114,6 +116,12 @@ random mix of the rest, and a different loader line, so the page never feels sta
 
 Later, an LLM will write these from the data itself, so the start page keeps up with what the hospital
 records show.
+
+## One persona, every step
+
+Vaidya's name, voice and limits live in one `persona` block of the runtime config. The same block is loaded
+into the guardrail step and the analyst, so a question turned away at the first step still gets a friendly
+reply that says what Vaidya can answer.
 
 ## Measured, not guessed
 

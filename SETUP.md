@@ -1,4 +1,4 @@
-# Setting up Data-Whisperer
+# Setting up Vaidya
 
 This guide gets you from a fresh clone to a running chatbot, locally and on Vercel. For what the app is and
 how it works, see the [README](README.md).
@@ -100,6 +100,10 @@ also work).
 The start page reads the `landing` block of the same config: `headings`, `pinned_questions` (always shown
 first), `questions` (a random `show_questions` of them fill the rest) and `loader_lines`. Edit the file, or
 push it to Redis as above, and the next visit picks it up.
+
+The assistant's name and personality are in `prompt.persona` (`name`, `tagline`, `personality`,
+`helps_with`, `cannot_help_with`). Every model call loads it through `prompts/persona.txt`, and the page title
+uses the same name.
 
 ## Measure it
 
