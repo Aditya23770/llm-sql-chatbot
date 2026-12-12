@@ -3,9 +3,12 @@
 import re
 from typing import Any
 
+from app.services.presentation import present_value
+
 
 def normalize_rows(rows: list[dict]) -> list[tuple]:
     def norm(value: Any) -> Any:
+        value = present_value(value)  # answers show dates and codes as words, so compare in that form
         if isinstance(value, bool) or value is None:
             return value
         try:
