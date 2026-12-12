@@ -22,7 +22,14 @@ def rows_match(expected: list[tuple], actual: list[tuple]) -> bool:
         return True
     if not expected or len(expected) != len(actual):
         return False
-    return all(set(e) <= set(a) for e, a in zip(expected, actual, strict=True))
+    # Extra columns change how rows sort, so pair each expected row with any unused answer row that holds it.
+    unused = [set(a) for a in actual]
+    for row in expected:
+        match = next((i for i, a in enumerate(unused) if set(row) <= a), None)
+        if match is None:
+            return False
+        unused.pop(match)
+    return True
 
 
 def number_in_text(value: float, text: str) -> bool:

@@ -28,8 +28,10 @@ _SQL = re.compile(r"<sql(?:\s+purpose\s*=\s*[\"']?(display|analysis)[\"']?)?\s*>
 _FETCH = re.compile(r"<fetch>(.*?)(?:</fetch>|$)", re.DOTALL | re.IGNORECASE)
 _READY = re.compile(r"<ready\s*/?>", re.IGNORECASE)
 _REPLY = re.compile(r"<reply>(.*?)(?:</reply>|$)", re.DOTALL | re.IGNORECASE)
-_SUGGESTIONS = re.compile(r"<suggestions>(.*?)(?:</suggestions>|$)", re.DOTALL | re.IGNORECASE)
-_TAGS = re.compile(r"</?[a-z_]+(?:\s[^>]*)?>", re.IGNORECASE)
+# Models sometimes write "< suggestions>" or "</ suggestions >", so spaces inside the brackets are allowed.
+_SUGGESTIONS = re.compile(r"<\s*suggestions\s*>(.*?)(?:<\s*/\s*suggestions\s*>|$)", re.DOTALL | re.IGNORECASE)
+_TAGS = re.compile(r"<\s*/?\s*[a-z_]+(?:\s[^>]*)?>", re.IGNORECASE)
+_PARTIAL_TAG = re.compile(r"<\s*/?\s*[a-z_]*\s*$", re.IGNORECASE)  # a tag cut off mid-stream
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 # A bare query must BEGIN a line with SELECT/WITH (not match the word mid-sentence, which turned prose
 # like "...with 127 consultations..." into a query). The FROM check below rejects "With which doctor...".
@@ -81,7 +83,7 @@ def parse_action(text: str) -> Action:
 def extract_analysis(text: str) -> str:
     """The answer text, with any <suggestions> block and stray tags removed."""
     body = _SUGGESTIONS.sub("", text)
-    return _TAGS.sub("", body).strip()
+    return _PARTIAL_TAG.sub("", _TAGS.sub("", body)).strip()
 
 
 def extract_suggestions(text: str) -> list[str]:

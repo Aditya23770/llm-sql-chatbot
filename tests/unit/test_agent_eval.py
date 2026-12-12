@@ -23,3 +23,13 @@ def test_refusal_passes_only_when_no_query_ran():
 
 def test_percentile():
     assert percentile([1, 2, 3, 4, 5], 50) == 3 and percentile([], 95) == 0.0
+
+
+def test_extra_columns_that_change_sort_order_still_match():
+    from app.services.evals.grading import normalize_rows, rows_match
+
+    expected = normalize_rows([{"full_name": "Riya Khan"}, {"full_name": "Neha Iyer"}])
+    actual = normalize_rows([{"id": 2, "full_name": "Neha Iyer", "city": "Pune"},
+                             {"id": 1, "full_name": "Riya Khan", "city": "Agra"}])
+    assert rows_match(expected, actual)
+    assert not rows_match(expected, normalize_rows([{"full_name": "Riya Khan"}, {"full_name": "Someone"}]))

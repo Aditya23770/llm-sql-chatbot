@@ -61,3 +61,17 @@ def test_extract_suggestions_limits_to_three():
 
 def test_no_suggestions_block_returns_empty():
     assert extract_suggestions("just an analysis, no block") == []
+
+
+def test_suggestions_tag_with_spaces_is_still_split_out():
+    from app.services.agent_protocol import extract_analysis, extract_suggestions
+
+    text = "Cardiology has 13 doctors.\n\n< suggestions>\nOne\nTwo\nThree"
+    assert extract_analysis(text) == "Cardiology has 13 doctors."
+    assert extract_suggestions(text) == ["One", "Two", "Three"]
+
+
+def test_a_tag_cut_off_mid_stream_is_hidden():
+    from app.services.agent_protocol import extract_analysis
+
+    assert extract_analysis("Cardiology has 13 doctors.\n\n<sugg") == "Cardiology has 13 doctors."
