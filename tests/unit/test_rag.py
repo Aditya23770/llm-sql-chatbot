@@ -42,6 +42,35 @@ def test_schema_chunks_are_one_per_table_and_enriched():
     assert "range 0..100" in chunks[1].content
 
 
+def test_schema_chunks_explain_values_and_notes():
+    rules = SchemaRules.model_validate(_RULES)
+    status = rules.tables["appointments"].columns["status"]
+    status.value_meanings = {"scheduled": "upcoming", "no_show": "a missed visit"}
+    status.notes = ["a no-show rate is over past appointments"]
+    status.allowed_values = ["scheduled", "no_show", "MBBS, MD"]
+    appts = collect_schema_chunks(rules)[0].content
+    assert "Meaning: scheduled = upcoming; no_show = a missed visit." in appts
+    assert "Note: a no-show rate is over past appointments." in appts
+    assert "allowed: scheduled, no_show, 'MBBS, MD'" in appts
+    assert "e.g. completed" not in appts  # the allowed list already shows real values
+
+
+def test_real_rules_explain_the_status_columns_the_evals_need():
+    from app.core.config import PROJECT_ROOT
+
+    rules = SchemaRules.from_file(PROJECT_ROOT / "data" / "healthcare_schema_rules.json")
+    invoices = rules.tables["invoices"].columns["status"]
+    assert set(invoices.value_meanings) == set(invoices.allowed_values)
+    assert any("outstanding" in n for n in invoices.notes)
+    assert any("now()" in n for n in rules.tables["appointments"].columns["scheduled_at"].notes)
+    assert "Cardiology" in rules.tables["departments"].columns["name"].allowed_values
+    for table in rules.tables.values():
+        for column in table.columns.values():
+            if column.value_meanings:
+                allowed = {str(v).lower() for v in column.allowed_values or []}
+                assert {k.lower() for k in column.value_meanings} == allowed
+
+
 def test_schema_chunks_cover_every_table_in_the_real_rules():
     from app.core.config import PROJECT_ROOT
 

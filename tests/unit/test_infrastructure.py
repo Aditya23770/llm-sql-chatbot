@@ -71,7 +71,7 @@ async def test_store_prompt_in_redis_is_ignored_by_a_healthcare_deployment():
     healthcare_file = FileConfigRepository(Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json")
     repo = RedisConfigRepository(FakeRedis({REDIS_CONFIG_KEY: json.dumps(store)}), healthcare_file,
                                  key=runtime_config_key("healthcare"))
-    assert (await repo.get_runtime_config()).prompt.version.endswith(".hc4")
+    assert ".hc" in (await repo.get_runtime_config()).prompt.version  # the healthcare file, not the store prompt
 
 
 @pytest.mark.parametrize("shot", [

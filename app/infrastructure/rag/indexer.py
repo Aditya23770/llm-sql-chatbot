@@ -2,10 +2,10 @@
 rag.kb_chunks (pgvector).
 
 The index holds ONLY schema knowledge (every table with its columns: type, nullability, description,
-examples, allowed values and ranges), read from data/healthcare_schema_rules.json - the same source of
-truth the deterministic rule engine uses. Project prose (overview, architecture, dataset notes, evals)
-and persona are deliberately NOT indexed: persona is a prompt skill, and retrieval exists to feed the
-model the exact columns a question touches.
+examples, allowed values with their meanings, ranges and filtering notes), read from
+data/healthcare_schema_rules.json - the same source of truth the deterministic rule engine uses.
+Project prose (overview, architecture, dataset notes, evals) and persona are deliberately NOT indexed:
+persona is a prompt skill, and retrieval exists to feed the model the exact columns a question touches.
 
 Run on demand only, locally: `python -m scripts.build_rag_index`.
 The table is rebuilt in one transaction after every embedding succeeded, so a failed run leaves
@@ -51,21 +51,34 @@ def _fmt_num(value: float | None) -> str:
     return str(int(value)) if float(value).is_integer() else str(value)
 
 
+def _fmt_value(value: object) -> str:
+    """Quote a value that holds a comma ('MBBS, MD') so the list stays readable."""
+    return f"'{value}'" if isinstance(value, str) and "," in value else str(value)
+
+
 def _render_column(name: str, rule: ColumnRule) -> str:
     not_null = "" if rule.nullable else ", not null"
     line = f"- {name} ({rule.data_type}{not_null})"
     if rule.description.strip():
         line += f": {rule.description.strip()}"
     extra: list[str] = []
-    if rule.examples:
+    if rule.examples and rule.allowed_values is None:  # the allowed list already shows real values
         extra.append("e.g. " + ", ".join(rule.examples[:5]))
     if rule.allowed_values is not None:
-        extra.append("allowed: " + ", ".join(map(str, rule.allowed_values)))
+        extra.append("allowed: " + ", ".join(map(_fmt_value, rule.allowed_values)))
     if rule.min is not None or rule.max is not None:
         extra.append(f"range {_fmt_num(rule.min)}..{_fmt_num(rule.max)}")
     if extra:
         line += ". " + "; ".join(extra)
-    return line.rstrip(".") + "."
+    line = line.rstrip(".") + "."
+    if rule.value_meanings:
+        meanings = "; ".join(f"{value} = {meaning.strip().rstrip('.')}"
+                             for value, meaning in rule.value_meanings.items())
+        line += f" Meaning: {meanings}."
+    for note in rule.notes:
+        if note.strip():
+            line += f" Note: {note.strip().rstrip('.')}."
+    return line
 
 
 def collect_schema_chunks(rules: SchemaRules) -> list[Chunk]:

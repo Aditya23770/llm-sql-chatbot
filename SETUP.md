@@ -48,6 +48,12 @@ To use your own database instead, set `DB_SCHEMA` to your schema and write a hin
 descriptions) and a schema rules file like the ones in `data/`. `python -m scripts.build_schema_rules`
 drafts the rules from a live schema.
 
+The table notes also carry each column's fixed values, what each value means and short notes on how to
+filter it (for example, "outstanding" covers `unpaid` and `partially_paid`). Edit `ALLOWED_VALUES`,
+`VALUE_MEANINGS` and `COLUMN_NOTES` in `scripts/build_schema_rules.py`, then run
+`python -m scripts.build_schema_rules --offline` to rewrite the rules file without a database connection,
+and rebuild the index (next step).
+
 ## 3. Build the search index
 
 The app searches short notes about each table (pgvector, in the same Postgres) to pick the right tables.

@@ -28,6 +28,8 @@ class ColumnRule(BaseModel):
     description: str = ""
     examples: list[str] = Field(default_factory=list)
     allowed_values: list[Any] | None = None
+    value_meanings: dict[str, str] | None = None  # what each allowed value means, for the RAG notes
+    notes: list[str] = Field(default_factory=list)  # how to filter on the column, edge and negation cases
     min: float | None = None
     max: float | None = None
 
