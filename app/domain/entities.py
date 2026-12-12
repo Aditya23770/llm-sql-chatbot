@@ -1,0 +1,92 @@
+"""Plain data objects shared by every layer. They know nothing about HTTP, SQLAlchemy or the LLM."""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Column:
+    name: str
+    data_type: str
+    nullable: bool = True
+    description: str = ""
+    examples: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Table:
+    name: str
+    columns: tuple[Column, ...]
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class DatabaseSchema:
+    tables: tuple[Table, ...]
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.tables
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class QueryResult:
+    question: str
+    sql: str
+    columns: list[str]
+    rows: list[dict[str, Any]]
+    truncated: bool = False
+    cached: bool = False
+    model: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GenerationOptions:
+    max_tokens: int = 512
+    temperature: float = 0.0
+
+
+@dataclass(frozen=True)
+class FewShotExample:
+    question: str
+    reasoning: str
+    sql: str
+
+
+@dataclass(frozen=True)
+class PromptConfig:
+    """Everything that shapes the prompt. Loaded from Redis (or the bundled JSON file) at runtime."""
+
+    version: str
+    role: str
+    reasoning_steps: tuple[str, ...]
+    rules: tuple[str, ...]
+    edge_cases: tuple[str, ...]
+    output_format: str
+    few_shots: tuple[FewShotExample, ...]
+    reasoning_mode: str = "cot"  # "cot" (think, then answer in <sql>) or "direct" (SQL only)
+
+
+@dataclass(frozen=True)
+class RateLimitConfig:
+    per_ip_per_minute: int = 10
+    per_ip_per_day: int = 50
+    global_per_day: int = 500
+
+
+@dataclass(frozen=True)
+class RuntimeConfig:
+    prompt: PromptConfig
+    generation: GenerationOptions
+    rate_limits: RateLimitConfig
+    max_result_rows: int = 200
+    max_question_length: int = 500
