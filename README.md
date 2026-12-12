@@ -106,6 +106,15 @@ A generated hospital: **19 tables**, 1,200 patients, 100 doctors and about 53,00
 admissions, prescriptions, lab results, invoices and insurance claims. No real person is in it. Ask
 "What kind of questions can I ask you?" and it tells you what it holds.
 
+## A start page that changes
+
+The heading, the example questions and the loader lines live in the `landing` block of the runtime config,
+so Redis can change them without a redeploy. Every visit gets a random heading, the pinned question plus a
+random mix of the rest, and a different loader line, so the page never feels static.
+
+Later, an LLM will write these from the data itself, so the start page keeps up with what the hospital
+records show.
+
 ## Measured, not guessed
 
 | Eval | What it checks | Where |

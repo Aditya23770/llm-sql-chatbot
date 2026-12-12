@@ -147,6 +147,17 @@ class GateConfig:
 
 
 @dataclass(frozen=True)
+class LandingConfig:
+    """What the start page shows. A random mix is picked on every visit, so it never feels static."""
+
+    headings: tuple[str, ...] = ()
+    pinned_questions: tuple[str, ...] = ()  # always shown, first
+    questions: tuple[str, ...] = ()         # a random sample of these fills the rest
+    show_questions: int = 6
+    loader_lines: tuple[str, ...] = ()      # the first line under a new question, picked at random
+
+
+@dataclass(frozen=True)
 class RateLimitConfig:
     per_ip_per_minute: int = 10
     per_ip_per_day: int = 50
@@ -162,3 +173,4 @@ class RuntimeConfig:
     max_result_rows: int = 200
     max_question_length: int = 500
     gate: GateConfig = field(default_factory=GateConfig)
+    landing: LandingConfig = field(default_factory=LandingConfig)

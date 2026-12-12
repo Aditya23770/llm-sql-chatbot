@@ -97,6 +97,10 @@ Optional: with `REDIS_URL` in your local `.env`, `python -m scripts.seed_config 
 config/runtime_config.healthcare.json` uploads prompt and limit changes without a redeploy (`show` and `diff`
 also work).
 
+The start page reads the `landing` block of the same config: `headings`, `pinned_questions` (always shown
+first), `questions` (a random `show_questions` of them fill the rest) and `loader_lines`. Edit the file, or
+push it to Redis as above, and the next visit picks it up.
+
 ## Measure it
 
 The evals call a deployed copy of the app. They need `EVAL_REFERENCE_ENABLED=true`, which turns on read-only

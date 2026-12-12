@@ -155,3 +155,17 @@ async def test_llm_health_is_false_when_the_key_is_rejected():
                                         transport=transport)
         assert await client.health() is expected
         await client.aclose()
+
+
+def test_landing_block_is_parsed_and_cleaned():
+    from pathlib import Path
+
+    from app.core.config import PROJECT_ROOT
+    from app.infrastructure.config.repositories import parse_runtime_config
+
+    data = json.loads((Path(PROJECT_ROOT) / "config" / "runtime_config.healthcare.json").read_text())
+    data["landing"] = {"headings": ["Hi", "  "], "questions": ["a", "b"], "show_questions": 99, "loader_lines": ["x"]}
+    landing = parse_runtime_config(data).landing
+    assert landing.headings == ("Hi",) and landing.questions == ("a", "b") and landing.show_questions == 12
+    del data["landing"]
+    assert parse_runtime_config(data).landing.headings == ()  # a config stored before landing existed still loads

@@ -351,5 +351,47 @@
         }
       }
     ]
+  },
+  "landing": {
+    "headings": [
+      "Ask about patients, doctors, visits and bills.",
+      "What would you like to know about the hospital?",
+      "Ask the hospital's records anything.",
+      "Patients, doctors, visits, bills: ask away.",
+      "Curious about this month's visits or bills?",
+      "Which numbers do you need today?"
+    ],
+    "pinned_questions": [
+      "What kind of questions can I ask you?"
+    ],
+    "questions": [
+      "Which doctor has the most completed appointments?",
+      "How many patients did each department see last month?",
+      "What are the 5 most common primary diagnoses?",
+      "Total billed and collected per month this year",
+      "Which patients are admitted right now?",
+      "How many doctors work in Cardiology?",
+      "Which 5 medications are prescribed most often?",
+      "What is the average consultation fee per department?",
+      "What share of insurance claims were rejected, per insurance provider?",
+      "How many lab results were flagged high for each lab test?",
+      "How many appointments were cancelled?",
+      "List the patients with blood group O-",
+      "Which ward has the most admissions?",
+      "What is the total unpaid amount across all unpaid invoices?",
+      "Which city do most of our patients come from?",
+      "Which doctor has the highest no-show rate?"
+    ],
+    "show_questions": 6,
+    "loader_lines": [
+      "Reading your question",
+      "Understanding your question",
+      "Looking into it",
+      "Checking the records",
+      "Getting the numbers",
+      "Going through the data",
+      "Finding what you asked for",
+      "On it"
+    ]
   }
 }

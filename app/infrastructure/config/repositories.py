@@ -12,6 +12,7 @@ from app.domain.entities import (
     GateConfig,
     GateExample,
     GenerationOptions,
+    LandingConfig,
     ModelConfig,
     PromptConfig,
     RateLimitConfig,
@@ -52,6 +53,20 @@ def parse_runtime_config(data: dict[str, Any]) -> RuntimeConfig:
         max_result_rows=int(data.get("max_result_rows", 200)),
         max_question_length=int(data.get("max_question_length", 500)),
         gate=_gate(data.get("gate") or {}),
+        landing=_landing(data.get("landing") or {}),
+    )
+
+
+def _landing(landing: dict[str, Any]) -> LandingConfig:
+    def texts(key: str) -> tuple[str, ...]:
+        return tuple(str(t).strip() for t in landing.get(key, ()) if str(t).strip())
+
+    return LandingConfig(
+        headings=texts("headings"),
+        pinned_questions=texts("pinned_questions"),
+        questions=texts("questions"),
+        show_questions=max(1, min(int(landing.get("show_questions", 6)), 12)),
+        loader_lines=texts("loader_lines"),
     )
 
 

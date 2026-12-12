@@ -36,6 +36,8 @@
     font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .ghost:hover { color: var(--ink); border-color: var(--muted); }
 
+  .welcome { transition: opacity 0.2s; }
+  .welcome.loading { opacity: 0; }
   .welcome h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 8px 0 18px; max-width: 18ch; }
   .try { font-weight: 700; margin: 0 0 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -109,8 +111,8 @@
     <button class="ghost" id="reset" type="button" hidden>New conversation</button>
   </header>
 
-  <section class="welcome" id="welcome">
-    <h2>Ask about patients, doctors, visits and bills.</h2>
+  <section class="welcome loading" id="welcome">
+    <h2 id="heading">Ask about patients, doctors, visits and bills.</h2>
     <p class="try">Try one of these</p>
     <div class="chips" id="examples"></div>
   </section>
@@ -160,7 +162,26 @@ function chips(container, questions) {
     container.appendChild(chip);
   });
 }
-chips($("examples"), EXAMPLES);
+// The start page comes from the runtime config (Redis or the file): a random heading and question mix on
+// every visit. The built-in list is only a fallback if the server can't be reached.
+let loaderLines = ["Reading your question"];
+let turnCount = 0;
+async function loadLanding() {
+  const welcome = $("welcome");
+  welcome.classList.add("loading");
+  try {
+    const res = await fetch("/api/landing", { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const page = await res.json();
+    if (page.heading) $("heading").textContent = page.heading;
+    chips($("examples"), page.questions && page.questions.length ? page.questions : EXAMPLES);
+    if (page.loader_lines && page.loader_lines.length) loaderLines = page.loader_lines;
+  } catch (_) {
+    chips($("examples"), EXAMPLES);
+  }
+  welcome.classList.remove("loading");
+}
+loadLanding();
 
 // Small, safe markdown: paragraphs, bullet and numbered lists, bold and inline code. Text is escaped first.
 function inline(text) {
@@ -223,7 +244,7 @@ function addTurn(question) {
   $("thread").querySelectorAll(".next").forEach((n) => n.remove());
   const q = el("div", { class: "q" }, question);
   const a = el("div", { class: "a" });
-  const status = el("div", { class: "pulse" }); status.innerHTML = PULSE; status.appendChild(el("span", {}, "Reading your question"));
+  const status = el("div", { class: "pulse" }); status.innerHTML = PULSE; status.appendChild(el("span", {}, loaderLines[turnCount++ % loaderLines.length]));
   const body = el("div", { class: "answer" });
   a.append(status, body);
   $("thread").append(q, a);
@@ -322,6 +343,7 @@ $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(); });
 $("reset").addEventListener("click", () => {
   sessionId(true);
   $("thread").replaceChildren(); $("welcome").hidden = false; $("reset").hidden = true;
+  loadLanding();
   window.scrollTo({ top: 0 });
 });
 </script>

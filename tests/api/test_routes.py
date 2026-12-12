@@ -10,9 +10,9 @@ from tests.fakes import FakeExecutor, FakeLLM, FakeSchema, default_config
 
 
 def make_client(api_key: str = "", reply: str | list[str] = "<sql>SELECT name FROM customers;</sql>",
-                admin_token: str = "", gate: bool = False) -> TestClient:
+                admin_token: str = "", gate: bool = False, config_name: str = "runtime_config.json") -> TestClient:
     llm = FakeLLM(reply)
-    schema, executor, config = FakeSchema(), FakeExecutor(), default_config(gate=gate)
+    schema, executor, config = FakeSchema(), FakeExecutor(), default_config(gate=gate, name=config_name)
     service = TextToSQLService(llm, schema, executor, NullCache(), config)
     container = Container(llm, schema, executor, NullCache(), config, MemoryRateLimiter(), service)
     settings = Settings(api_key=api_key, admin_token=admin_token, db_url="postgresql://u:p@db.invalid/x")
@@ -59,6 +59,26 @@ def test_examples_come_from_config_and_skip_refusals():
         examples = client.get("/api/examples").json()["examples"]
     assert examples and len(examples) <= 6
     assert not any("delete" in q.lower() or "weather" in q.lower() for q in examples)
+
+
+def test_landing_without_a_landing_block_falls_back_to_the_few_shots():
+    with make_client() as client:
+        response = client.get("/api/landing")
+    body = response.json()
+    assert response.headers["cache-control"] == "no-store"
+    assert body["heading"] and 0 < len(body["questions"]) <= 6 and body["loader_lines"] == []
+    assert not any("delete" in q.lower() or "weather" in q.lower() for q in body["questions"])
+
+
+def test_landing_is_config_driven_and_changes_between_visits():
+    with make_client(config_name="runtime_config.healthcare.json") as client:
+        pages = [client.get("/api/landing").json() for _ in range(30)]
+    first = pages[0]
+    assert all(p["questions"][0] == "What kind of questions can I ask you?" for p in pages)  # pinned stays first
+    assert all(len(p["questions"]) == 6 and len(set(p["questions"])) == 6 for p in pages)
+    assert len({tuple(p["questions"]) for p in pages}) > 1  # a random mix, not a fixed list
+    assert len({p["heading"] for p in pages}) > 1
+    assert sorted(first["loader_lines"]) == sorted(pages[-1]["loader_lines"]) and len(first["loader_lines"]) >= 5
 
 
 def test_no_admin_routes_are_exposed():
