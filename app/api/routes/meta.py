@@ -1,8 +1,13 @@
+from functools import lru_cache
+from pathlib import Path
+
 from fastapi import APIRouter, Depends
 
-from app.api.dependencies import get_container
+from app.api.dependencies import get_app_settings, get_container
 from app.api.schemas import HealthResponse
 from app.container import Container
+from app.core.config import Settings
+from app.domain.contracts import SchemaRules
 from app.services.prompting.prompt_builder import PromptBuilder
 
 router = APIRouter(prefix="/api", tags=["meta"])
@@ -38,3 +43,22 @@ async def schema(container: Container = Depends(get_container)) -> dict:
         ],
         "rendered": PromptBuilder().render_schema(db_schema),
     }
+
+
+@router.get("/datamap")
+async def datamap(settings: Settings = Depends(get_app_settings)) -> dict:
+    """A plain description of each table, for the page's data map. Names and descriptions only."""
+    rules = _rules(str(settings.schema_rules_path))
+    return {
+        "tables": [
+            {"name": name, "description": rule.description.split(" Joins:")[0].strip(),
+             "columns": len(rule.columns)}
+            for name, rule in rules.tables.items()
+        ]
+    }
+
+
+@lru_cache(maxsize=2)
+def _rules(path: str) -> SchemaRules:
+    return SchemaRules.from_file(Path(path))
+

@@ -135,3 +135,11 @@ def test_unreadable_gate_output_is_a_503_that_names_no_internals():
         response = client.post("/api/query", json={"question": "who are the customers"})
     assert response.status_code == 503 and response.json()["error"] == "GuardrailUnavailableError"
     assert "not json" not in response.text
+
+
+def test_datamap_lists_tables_without_join_notes():
+    with make_client() as client:
+        tables = client.get("/api/datamap").json()["tables"]
+    names = {t["name"] for t in tables}
+    assert {"patients", "doctors", "appointments"} <= names
+    assert all("Joins:" not in t["description"] for t in tables)
