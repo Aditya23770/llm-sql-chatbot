@@ -83,6 +83,8 @@ class TextToSQLService:
 
         knowledge = (await self._knowledge_base.search(asked, self._knowledge_top_k)
                      if self._knowledge_base is not None else [])
+        if self._knowledge_base is not None:
+            usage["knowledge_chunks"] = len(knowledge)
         system_prompt = self._prompt_builder.build_system_prompt(config.prompt, schema, knowledge)
 
         llm_started = time.perf_counter()  # call 2: the answer
