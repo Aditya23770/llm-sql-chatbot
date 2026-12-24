@@ -2,6 +2,8 @@
 
 *Vaidya* is Sanskrit for physician.
 
+Live: https://vaidya.aditya.wiki
+
 Type a question, get the answer back in seconds: a short written analysis, the rows behind it, the SQL that
 produced them, and three good next questions. An open-weight model (GLM on Together AI) writes the SQL; a
 guard checks every query before it runs, so the app can only **read** data, never change it.
